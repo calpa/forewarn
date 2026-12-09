@@ -302,6 +302,7 @@ python scripts/check_self_guards.py
 
 - Lessons come only from what a team wrote down: `AGENTS.md`, `CLAUDE.md`, or files passed with `--lessons-from`. Forewarn does not infer lessons from prose, and a fix commit is evidence, never a lesson.
 - It knows files, not symbols: a lesson is connected to a file by its path or name, and to a test function by `path::name`. It does not read call graphs or Rust `#[test]` functions.
+- A lesson is identified by its text. Reword it and it is still the same lesson as long as its title is unchanged: its guards and incidents carry over. Give it a new title, or remove it, and they are gone; the audit then reports the new lesson as unguarded.
 - A connection is not a judgement. Forewarn reports what is connected and how strongly; whether a lesson applies is for the reader.
 - One repository, one store file, one writer at a time. Cross-repository memory and synchronising between machines are not built.
 

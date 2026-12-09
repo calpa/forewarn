@@ -61,7 +61,7 @@ Five rows come back, and one of the `also_changed` files is `relate/relate-execu
 forewarn audit --repo . --store store/forewarn-self.rl
 ```
 
-20 lessons from this repository's own `AGENTS.md`, 18 with a confirmed guard, 2 process notes without one; all 18 guards pass when `python scripts/check_self_guards.py` runs them (the numbers are those of the store committed with this document). Most of the lessons were learned while building Forewarn, and each names the test that keeps the lesson from coming back.
+21 lessons from this repository's own `AGENTS.md`, 19 with a confirmed guard, 2 process notes without one; all 19 guards pass when `python scripts/check_self_guards.py` runs them (the numbers are those of the store committed with this document). Most of the lessons were learned while building Forewarn, and each names the test that keeps the lesson from coming back.
 
 ## Three sentences to say
 

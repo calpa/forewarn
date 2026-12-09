@@ -25,7 +25,7 @@ A lesson that is only weakly connected is not shown: a connecting file that most
 
 After a mistake, `forewarn record` stores the incident against a lesson and the files involved, `forewarn guard` names the test that checks the lesson, and `forewarn audit` lists lessons that name deleted files, guards whose test is gone, and lessons nobody guards.
 
-Forewarn indexes its own repository: 20 lessons from its own `AGENTS.md`, 18 with a confirmed guard, each naming the test that keeps the lesson from coming back; all of those guards pass under `forewarn check`.
+Forewarn indexes its own repository: 21 lessons from its own `AGENTS.md`, 19 with a confirmed guard, each naming the test that keeps the lesson from coming back; all of those guards pass under `forewarn check`.
 
 ### What it does not do
 

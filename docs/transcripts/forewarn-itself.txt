@@ -1,5 +1,5 @@
 $ forewarn audit --repo . --store store/forewarn-self.rl
-Lessons audited: 20
+Lessons audited: 21
 Stale paths:
   none
 Confirmed guards whose test no longer exists:
@@ -80,6 +80,16 @@ L-5687cabb23. A back-test asks about one file at a time.
   tests/test_replay.py::test_replay_counts_and_an_indirect_example — passed
   tests/test_replay.py::test_replay_removes_the_worktree_when_ingest_fails — passed
   3 of 3 guarding test(s) passed
+L-5c3c741a70. A lesson that is reworded keeps its guards and incidents.
+  tests/test_commands.py::test_a_guard_that_needs_a_fixture_is_not_run_without_pytest — passed
+  tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
+  tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
+  tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
+  tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
+  tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
+  tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
+  tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
+  8 of 8 guarding test(s) passed
 L-761d10e111. A title stops at the first clause.
   tests/test_lessons.py::test_a_title_stops_at_the_first_clause — passed
   tests/test_lessons.py::test_extract_mentions_exact_suffix_basename_and_symbols — passed
@@ -117,8 +127,10 @@ L-ac7b6fb598. A guarding test that needs a fixture runs through pytest.
   tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
   tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
   tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
+  tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
   tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
-  6 of 6 guarding test(s) passed
+  tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
+  8 of 8 guarding test(s) passed
 L-ba4b5105c2. Pick the strongest connection, then count its commits.
   tests/test_ranking.py::test_a_confirmed_guard_does_not_lift_a_hub_lesson_over_the_floor — passed
   tests/test_ranking.py::test_a_direct_mention_ranks_first_and_guards_do_not_add_to_the_score — passed
@@ -141,24 +153,28 @@ L-d434b6b5ed. A lesson keeps its mention of a file that was deleted.
   tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
   tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
   tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
+  tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
   tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
-  6 of 6 guarding test(s) passed
+  tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
+  8 of 8 guarding test(s) passed
 L-df187e5d11. `record` on the command line takes `--files`, and a new lesson is connected to t
   tests/test_commands.py::test_a_guard_that_needs_a_fixture_is_not_run_without_pytest — passed
   tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
   tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
   tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
   tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
+  tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
   tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
-  6 of 6 guarding test(s) passed
+  tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
+  8 of 8 guarding test(s) passed
 L-e860c71bba. Read Git with NUL-terminated records.
   tests/test_gitutil.py::test_file_names_keep_their_characters — passed
   tests/test_gitutil.py::test_merge_commits_are_left_out_of_the_history — passed
   2 of 2 guarding test(s) passed
-lessons with a confirmed guard: 18; with a failing guard: 0
+lessons with a confirmed guard: 19; with a failing guard: 0
 
 $ forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
-Connected lessons: 5 of 18 (7 more not shown because of the limit; 6 below the evidence floor of 0.2)
+Connected lessons: 5 of 19 (4 more not shown because of the limit; 10 below the evidence floor of 0.2)
   L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
      evidence: direct, 1.00 · curated · AGENTS.md:19-19
      lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in
@@ -193,14 +209,14 @@ Connected lessons: 5 of 18 (7 more not shown because of the limit; 6 below the e
                1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
      also:     3 more evidence row(s), strongest first in the JSON output
      guards:   confirmed: test_replay_asks_about_one_file_at_a_time (exists) | candidate: test_replay.py
-  L-ac7b6fb598. A guarding test that needs a fixture runs through pytest.
-     evidence: fix_commit, 0.60 · curated · AGENTS.md:27-27
-     lesson:   **A guarding test that needs a fixture runs through pytest.** `run_test_file` in `src/forewarn/actions.py`
-     lesson:   calls a plain `test_*` function in a fresh interpreter; one that takes a fixture used to be called with no
-     lesson:   arguments and counted as failed (`error: TypeError: … missing 1 required positional argument`), so 15 of the
+  L-761d10e111. A title stops at the first clause.
+     evidence: fix_commit, 0.60 · curated · AGENTS.md:26-26
+     lesson:   **A title stops at the first clause.** `_first_sentence` in `src/forewarn/lessons.py` ends a title that has
+     lesson:   no bold lead before a parenthesis or a semicolon; a path inside the sentence used to be cut halfway ("The
+     lesson:   Python wheel bundles a library skill (surfaces/relate-p").
      path:     src/forewarn/query.py <-TOUCHED- 3ae6527c4 (fix: rank by evidence alone, keep stale mentions, and make the guard
-               real) -TOUCHED-> tests/test_commands.py <-MENTIONS- lesson
+               real) -TOUCHED-> tests/test_lessons.py <-MENTIONS- lesson
                1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
-     also:     7 more evidence row(s), strongest first in the JSON output
-     guards:   confirmed: test_a_guard_that_needs_a_fixture_is_not_run_without_pytest (exists); test_check_runs_a_guard_that_needs_a_fixture_through_pytest (exists) | candidate: test_commands.py
+     also:     4 more evidence row(s), strongest first in the JSON output
+     guards:   confirmed: test_a_title_stops_at_the_first_clause (exists) | candidate: test_lessons.py
 Guard status is an assertion by a person or an agent; `forewarn check` runs a lesson's guarding tests.

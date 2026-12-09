@@ -109,14 +109,14 @@ forewarn audit --repo /path/to/repo
 
 ## Forewarn on itself
 
-Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 20 lessons, 18 with a confirmed guard. All of them pass under `forewarn check` (110 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (124 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
 
 ```bash
 forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
 ```
 
 ```text
-Connected lessons: 5 of 18 (7 more not shown because of the limit; 6 below the evidence floor of 0.2)
+Connected lessons: 5 of 19 (4 more not shown because of the limit; 10 below the evidence floor of 0.2)
   L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
      evidence: direct, 1.00 · curated · AGENTS.md:19-19
      lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in
@@ -238,6 +238,7 @@ python scripts/check_self_guards.py
 
 - Lessons come only from what a team wrote down: `AGENTS.md`, `CLAUDE.md`, or files passed with `--lessons-from`. Forewarn does not infer lessons from prose, and a fix commit is evidence, never a lesson.
 - It knows files, not symbols: a lesson is connected to a file by its path or name, and to a test function by `path::name`. It does not read call graphs or Rust `#[test]` functions.
+- A lesson is identified by its text. Reword it and it is still the same lesson as long as its title is unchanged: its guards and incidents carry over. Give it a new title, or remove it, and they are gone; the audit then reports the new lesson as unguarded.
 - A connection is not a judgement. Forewarn reports what is connected and how strongly; whether a lesson applies is for the reader.
 - One repository, one store file, one writer at a time. Cross-repository memory and synchronising between machines are not built.
 
