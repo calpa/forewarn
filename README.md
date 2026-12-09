@@ -1,3 +1,4 @@
+[![ci](https://github.com/calpa/forewarn/actions/workflows/ci.yml/badge.svg)](https://github.com/calpa/forewarn/actions/workflows/ci.yml)
 # Forewarn
 
 **Before your agent edits, recover the lessons and regression tests connected to its changes.**
