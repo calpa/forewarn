@@ -33,7 +33,7 @@ forewarn guard --repo <repo> --lesson <lesson-id> --test <test-file-or-path::nam
 forewarn check --repo <repo> --lesson <lesson-id>
 ```
 
-`check` runs the lesson's guarding tests (plain `test_*` functions in Python files) and exits with status 1 when one fails.
+`check` runs the lesson's guarding tests: a `test_*` function that takes no arguments is called directly, and one that needs a fixture runs through pytest when pytest is installed (it is reported as not run otherwise). It exits with status 1 when a guarding test fails, and writes nothing into the repository.
 
 Now and then run `forewarn audit --repo <repo>` to see lessons that name a file that no longer exists, confirmed guards whose test is gone, and lessons without a confirmed guard. After a re-ingest the audit is only as fresh as the store: run `forewarn ingest` first.
 

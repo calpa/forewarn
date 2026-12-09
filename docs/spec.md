@@ -79,7 +79,7 @@ Set a guard to `confirmed`. A `path::name` reference resolves to that one test f
 
 ### `forewarn check --lesson <id>`
 
-Run the tests recorded as guards of a lesson in a fresh interpreter (plain `test_*` functions in Python files; one function can be named as the guard). Exit status 1 when a guarding test fails, errors, or no longer exists. Nothing in the repository is modified.
+Run the tests recorded as guards of a lesson. A `test_*` function that takes no arguments is called in a fresh interpreter; one that needs a fixture is run with pytest (`-p no:cacheprovider`, bytecode writing off) when pytest is installed, and reported as not run otherwise; not run is not failed. One function can be named as the guard. Exit status 1 when a guarding test fails, errors, or no longer exists. The store is opened read-only and nothing in the repository is modified.
 
 ### `forewarn audit [--repo <path>]`
 

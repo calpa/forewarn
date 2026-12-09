@@ -42,6 +42,8 @@ All eight useful warnings at `2026-11-20` are one lesson, "a user-facing change 
 - `c98340031` (the ontology capability row), for `relate/relate/tests/ontology_procedures.rs`. The lesson says that a surface bundling a library skill is updated in the same change as its API. The fix did update the CLI's skill bundle under `surfaces/relate-cli/src/skill/bundle/references/`, which the lesson's last sentence covers; the rule cannot see that, because the lesson names the Python skill file. Defensible, but not counted.
 - `d575a3188` (zoned datetime parsing), for `surfaces/relate-ffi/include/relate.h`. A C header and temporal parsing have nothing to do with a bundled skill. Off the mark.
 
+The path-template half of the useful rule was added after a first count. With literal file names only, 0 of the 10 indirect warnings at `2026-11-20` were useful: none of the files those fixes changed is named in the changelog lesson's text. Reading the ten showed that the eight changelog warnings were all on fixes that had added a `.changes/` fragment, which the lesson names by its pattern; the rule was then extended to count a path template as naming the files it matches, and the count became 8 of 10. The rule is mechanical and the same at every anchor, but it was chosen after seeing the first result, and the 8 should be read with that in mind.
+
 ## The anchor changes the answer
 
 | Anchor | Changes warned | Indirect warnings | Useful | False alarms | No warning | New since the anchor |

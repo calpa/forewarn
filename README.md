@@ -77,7 +77,7 @@ The traversals are Cypher: a lesson that mentions the file; a lesson that mentio
 
 A guard's status never adds to the score: whether a test exists says nothing about whether the lesson applies to this file.
 
-**What a guard is.** A candidate guard is a test a lesson names. A confirmed guard is a person's or an agent's assertion that the test checks the lesson, recorded with `forewarn guard`; `forewarn check` then runs a lesson's guarding tests (plain `test_*` functions in Python) and reports which fail. Forewarn does not read Rust `#[test]` functions or tests that need fixtures, and linking a test is not proof that it enforces the lesson: [`cases/relate-plan-agent-plan.md`](cases/relate-plan-agent-plan.md) says why two real tests were *not* confirmed.
+**What a guard is.** A candidate guard is a test a lesson names. A confirmed guard is a person's or an agent's assertion that the test checks the lesson, recorded with `forewarn guard`; `forewarn check` then runs a lesson's guarding tests and reports which fail. A `test_*` function that takes no arguments is called directly; one that needs a fixture runs through pytest when pytest is installed, and is reported as not run otherwise. Forewarn does not read Rust `#[test]` functions, and linking a test is not proof that it enforces the lesson: [`cases/relate-plan-agent-plan.md`](cases/relate-plan-agent-plan.md) says why two real tests were *not* confirmed.
 
 ## Use it on your own repository
 
@@ -109,24 +109,25 @@ forewarn audit --repo /path/to/repo
 
 ## Forewarn on itself
 
-Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 19 lessons, 17 with a confirmed guard. Asking about the module that ranks the evidence:
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 20 lessons, 18 with a confirmed guard. All of them pass under `forewarn check` (110 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
 
 ```bash
 forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
 ```
 
 ```text
-Connected lessons: 5 of 15 (9 more not shown because of the limit; 1 below the evidence floor of 0.2)
+Connected lessons: 5 of 18 (7 more not shown because of the limit; 6 below the evidence floor of 0.2)
   L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
      evidence: direct, 1.00 · curated · AGENTS.md:19-19
      lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in
      lesson:   `src/forewarn/query.py` ranks by evidence alone: whether a test exists says nothing about whether the lesson
      lesson:   applies to this file. It used to add 0.2 for a confirmed guard before the floor was applied, and on
      path:     src/forewarn/query.py <-MENTIONS(exact)- lesson
+     also:     2 more evidence row(s), strongest first in the JSON output
      guards:   confirmed: test_a_confirmed_guard_does_not_lift_a_hub_lesson_over_the_floor (exists) | candidate: test_ranking.py
 ```
 
-`forewarn audit --repo . --store store/forewarn-self.rl` reports two lessons without a confirmed guard, both process notes rather than code:
+`forewarn audit --repo . --store store/forewarn-self.rl` reports the 2 lessons without a confirmed guard, process notes rather than code:
 
 ```text
   - [L-2f36fa06d5] Run .venv/bin/pytest -q after changing ingestion, querying, or CLI behavior. (AGENTS.md:5-5) — no recorded guard
@@ -148,9 +149,9 @@ Three hand-checked cases show a lesson reaching a file that a text search cannot
 | `relate/relate-model/src/plan_metrics_wire.rs` | the same lesson, through the same fix | 0 | [case](cases/relate-plan-metrics-wire.md) |
 | `relate/relate-storage/src/codec/markdown.rs` | nothing: the only path runs through a file 14 of the 163 fixes touch | 0 | [negative case](cases/relate-negative-cli-hub.md) |
 
-Each write-up gives the command, its exact output, and what was checked by reading the commit. The three positives are two distinct lesson-and-fix chains, since two files share one fix; they are retrieval examples, not evidence that a regression was prevented.
+Each write-up gives the command, its exact output, and what was checked by reading the commit. The three positives are two distinct lesson-and-fix chains, since two files share one fix; they are retrieval examples, not evidence that a regression was prevented. For `match_chain.rs` the write-up also shows the graph as it stood twelve days before that fix, at the `2026-11-25` anchor, already returning the same lesson for the same file through an earlier fix.
 
-The committed store can be rebuilt: `store/relate-guards.json` holds the one confirmed guard and the reading behind it, and `python scripts/build_relate_store.py /path/to/a/clone` ingests the pinned commit and applies it. Ids derive from content, so a rebuild differs only in its `ingested_at` time. `exists` on a test or file means it was present when the store was built, not that it is there now.
+The committed store can be rebuilt: `store/relate-guards.json` holds the one confirmed guard and the reading behind it, and `python scripts/build_relate_store.py /path/to/a/clone` ingests the pinned commit and applies it. Ids derive from the text of each lesson and from the repository's `owner/name`, read from its `origin` remote, so rebuild from a git clone; a rebuilt store then differs only in timestamps (`ingested_at` and each guard's `verified_at`). `exists` on a test or file means it was present when the store was built, not that it is there now.
 
 ## Does it warn before the fix?
 
@@ -228,9 +229,10 @@ pytest -q
 python -m compileall -q src scripts
 forewarn demo
 python scripts/build_self_store.py
+python scripts/check_self_guards.py
 ```
 
-8 test files cover lesson parsing, file mention resolution, Git reading, graph ingestion, indirect evidence and its ranking, deterministic incident IDs, confirmed guards and `check`, re-ingest behavior, the MCP server, the demo's reproducibility, audit output, the replay back-test, and the three Relate cases against the committed store. `tests/test_dogfood.py`, `tests/test_ranking.py`, `tests/test_commands.py` and `tests/test_gitutil.py` are also what this repository's own lessons point at. Continuous integration runs pytest, the demo, a fresh self-ingest and a query against the committed self store on Ubuntu and macOS with Python 3.10 and 3.13.
+`python scripts/build_readme.py` rewrites this file's output blocks from real runs; run it after changing what a command prints. 8 test files cover lesson parsing, file mention resolution, Git reading, graph ingestion, indirect evidence and its ranking, deterministic incident IDs, confirmed guards and `check`, re-ingest behavior, the MCP server, the demo's reproducibility, audit output, the replay back-test, and the three Relate cases against the committed store. `tests/test_dogfood.py`, `tests/test_ranking.py`, `tests/test_commands.py` and `tests/test_gitutil.py` are also what this repository's own lessons point at. Continuous integration runs pytest, the demo, a fresh self-ingest, a query against the committed self store, and every confirmed guard of the self store under `forewarn check`, on Ubuntu and macOS with Python 3.10 and 3.13.
 
 ## Current boundaries
 

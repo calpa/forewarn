@@ -61,7 +61,7 @@ Five rows come back, and one of the `also_changed` files is `relate/relate-execu
 forewarn audit --repo . --store store/forewarn-self.rl
 ```
 
-19 lessons from this repository's own `AGENTS.md`, 17 with a confirmed guard, 2 process notes without one. Most of the lessons were learned while building Forewarn, and each names the test that keeps it from coming back.
+20 lessons from this repository's own `AGENTS.md`, 18 with a confirmed guard, 2 process notes without one; all 18 guards pass when `python scripts/check_self_guards.py` runs them (the numbers are those of the store committed with this document). Most of the lessons were learned while building Forewarn, and each names the test that keeps the lesson from coming back.
 
 ## Three sentences to say
 
@@ -72,6 +72,6 @@ forewarn audit --repo . --store store/forewarn-self.rl
 ## What not to claim
 
 - That Forewarn prevented a regression. It surfaces connected lessons and can run a guarding test; nothing measures prevented bugs.
-- That a confirmed guard is verified by Forewarn. Confirmation is a person's or an agent's assertion; `forewarn check` runs plain Python tests only.
+- That a confirmed guard is verified by Forewarn. Confirmation is a person's or an agent's assertion; `forewarn check` runs the guarding tests (Python tests, through pytest when they need fixtures), which shows whether a test fails, not whether it checks what the lesson says.
 - That three cases are three separate proofs. The three positive cases on Relate are two lesson-and-fix chains.
 - That the graph beats text search by the replay numbers. Replay shows precision on a small sample and about 2% recall; say both.
