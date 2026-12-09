@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+dist/
+.pytest_cache/
+
+# 工作中的 store 不進 git；進 git 的只有 store/ 底下固定的示範快照
+*.rl
+*.rl.tmp
+!store/*.rl
+
+# 本機的東西
+.DS_Store

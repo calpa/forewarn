@@ -1,0 +1,27 @@
+[project]
+name = "forewarn"
+version = "0.1.0"
+description = "Before your agent edits, recover the lessons and regression tests connected to its changes."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Calpa Liu" }]
+keywords = ["relate", "neo4j", "agents", "graph", "regression"]
+dependencies = ["relate-db==1.6.0"]
+
+[project.scripts]
+forewarn = "forewarn.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/forewarn"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
