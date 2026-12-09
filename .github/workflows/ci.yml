@@ -15,7 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS arm64 runners are scarce: a job that is not picked up within 15 minutes is cancelled
+        # ("not acquired by Runner of type hosted"). Intel macOS runners are a separate pool.
+        os: [ubuntu-latest, macos-15-intel]
         python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v4
