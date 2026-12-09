@@ -1,0 +1,7 @@
+Forewarn is distributed under the MIT License.
+
+The file `store/relate.rl` and the case documents under `cases/` quote lesson
+text from `AGENTS.md` in the upstream `relatedb/relate` repository at commit
+e68503b8517a8210e3489eaad72ad7592a66df8e. Relate is licensed under the
+Apache License, Version 2.0. See https://github.com/relatedb/relate for the
+upstream project and license text.

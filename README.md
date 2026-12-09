@@ -113,6 +113,24 @@ forewarn before --repo /path/to/repo --files api.py --baseline
 forewarn before --repo /path/to/repo --files api.py --ablate co_changed,fix_commit
 ```
 
+## A real repository: Relate itself
+
+The committed `store/relate.rl` was built from `relatedb/relate` pinned at `e68503b8517a8210e3489eaad72ad7592a66df8e`:
+
+```bash
+git clone https://github.com/relatedb/relate /tmp/fw-devin-2/relate
+git -C /tmp/fw-devin-2/relate checkout e68503b8517a8210e3489eaad72ad7592a66df8e
+forewarn ingest --repo /tmp/fw-devin-2/relate --store store/relate.rl --history 400
+```
+
+Three hand-checked cases show graph evidence that text search misses:
+
+- [`relate/relate-executor/src/exec/match_chain.rs`](cases/relate-unwind-match-chain.md) — a multi-`MATCH` streaming fix connects the `UNWIND` memory-shape lesson to the executor pipeline.
+- [`relate/relate-model/src/agent_plan.rs`](cases/relate-plan-agent-plan.md) — a plan-document fix connects the Python bundled-skill lesson to the serializer of the public `relate.plan/v1` document.
+- [`relate/relate-model/src/plan_metrics_wire.rs`](cases/relate-plan-metrics-wire.md) — the same fix connects that lesson to the wire representation behind the document.
+
+The honest limit is coverage, not a claim of completeness: Forewarn only finds lessons connected by explicit mentions, ingested fix commits, and co-change history. It does not understand Rust semantics, does not model individual Rust `#[test]` functions, and can still miss relevant warnings when a fix does not touch the lesson-mentioned file; [`cases/relate-negative-cli-hub.md`](cases/relate-negative-cli-hub.md) shows the opposite boundary, where specificity weighting correctly suppresses a hub-driven irrelevant CLI lesson.
+
 ## Where the data lives
 
 A generated demo store is included at:
