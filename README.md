@@ -4,4 +4,194 @@
 
 改檔之前，沿著關係找回適用的教訓，以及驗證它的測試。
 
-Built with [Relate](https://relatedb.ai), Neo4j's open-source embedded graph database. Work in progress: this repository was started for the Relate by Neo4j Hackathon (2026-12-09).
+## Use case
+
+Teams often write hard-won warnings in `AGENTS.md` or `CLAUDE.md`: "do not round this twice", "never edit generated files", "this migration needs a regression test". As the list grows, a coding agent cannot reliably read all of it or identify which entries apply to the files it is about to edit.
+
+Forewarn turns those explicit lessons into a small persistent graph. Before an edit, it answers:
+
+> I am about to change these files. Which lessons apply, why do they apply, and which regression test verifies each lesson?
+
+The important relationships are:
+
+- `Lesson -MENTIONS-> File` — direct evidence from an explicit lesson.
+- `Lesson -MENTIONS-> File <-TOUCHED- Commit -TOUCHED-> File` — indirect evidence through a fix commit.
+- `Lesson -MENTIONS-> File -CO_CHANGED-> File` — indirect evidence from repeated co-change history.
+- `Test -GUARDS-> Lesson` — candidate or confirmed regression protection.
+- `Incident -HIT-> Lesson` and `Incident -TOUCHED-> File` — incidents recorded after something went wrong.
+
+This makes the warning explainable: every result includes the graph path that caused it.
+
+## How it uses Relate
+
+- **Mode:** single file (`forewarn.rl` or `store/forewarn-demo.rl`)
+- **Why this mode:** the graph can travel with the repository, be committed for judges, be inspected directly with the Relate CLI, and be copied into a demo or CI job without running a server.
+- **What the graph models:** repositories, files, explicit lessons, tests, incidents, fix commits, file co-change edges, and guard relationships.
+
+Relate is not used as a passive key-value store. The core `before` query traverses the graph through direct mentions, fix commits, co-change edges, and guard relationships, then returns the evidence path with each lesson.
+
+## Setup and run
+
+Prerequisites:
+
+- Python 3.10 or newer
+- git
+
+Install in a virtual environment:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e '.[dev]'
+```
+
+Run the complete demo:
+
+```bash
+forewarn demo
+```
+
+The demo builds a deterministic temporary fixture repository and then runs:
+
+1. `ingest` — parse files, tests, lessons, fix commits, and co-change history
+2. `before` — show why a lesson applies to `api.py`
+3. `record` — record a deterministic incident
+4. `guard` — confirm a regression test
+5. `audit` — verify stale paths and unguarded lessons
+
+Expected highlight: plain text search finds **0** lessons for `api.py`, because the lesson only mentions `legacy.py`; graph traversal still warns about `api.py` because a fix commit and co-change history connect the two files.
+
+## Use it on your own repository
+
+```bash
+forewarn ingest --repo /path/to/repo
+forewarn before --repo /path/to/repo --files src/example.py --baseline
+```
+
+Forewarn can also index itself:
+
+```bash
+forewarn ingest --repo . --store /tmp/forewarn-self.rl
+forewarn before --repo . --store /tmp/forewarn-self.rl --files src/forewarn/store.py --baseline
+```
+
+Optional ingestion flags:
+
+```bash
+forewarn ingest --repo /path/to/repo --lessons-from 'docs/agent-notes/**/*.md' --history 500
+forewarn ingest --repo /path/to/repo --no-history
+```
+
+Record an incident after a real failure:
+
+```bash
+forewarn record --repo /path/to/repo \
+  --lesson <lesson-id> \
+  --summary "invoice total drifted by one cent" \
+  --files api.py
+```
+
+Confirm that a regression test guards a lesson:
+
+```bash
+forewarn guard --repo /path/to/repo \
+  --lesson <lesson-id> \
+  --test tests/test_legacy.py \
+  --by your-name
+```
+
+Audit the graph:
+
+```bash
+forewarn audit --repo /path/to/repo
+```
+
+Compare graph evidence with text search or remove evidence types:
+
+```bash
+forewarn before --repo /path/to/repo --files api.py --baseline
+forewarn before --repo /path/to/repo --files api.py --ablate co_changed,fix_commit
+```
+
+## Where the data lives
+
+A generated demo store is included at:
+
+```text
+store/forewarn-demo.rl
+```
+
+When you run `forewarn demo`, the same file is regenerated there by default. For a repository you index yourself, the default store is `<repo>/forewarn.rl`.
+
+Inspect the included store with Python:
+
+```bash
+python - <<'PY'
+import relate
+conn = relate.connect('store/forewarn-demo.rl', read_only=True)
+for row in conn.execute('MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS n'):
+    print(row['label'], row['n'])
+conn.close()
+PY
+```
+
+Or inspect it with the Relate CLI:
+
+```bash
+relate -d store/forewarn-demo.rl \
+  "MATCH (l:Lesson)-[r]->(x) RETURN l.title AS lesson, type(r) AS relationship, labels(x)[0] AS target"
+```
+
+Useful graph-inspection queries:
+
+```cypher
+// Count nodes by label
+MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS n
+
+// Count relationships by type
+MATCH ()-[r]->() RETURN type(r) AS type, count(*) AS n
+
+// Show the main indirect evidence path
+MATCH (l:Lesson)-[:MENTIONS]->(g:File)<-[:TOUCHED]-(c:Commit)-[:TOUCHED]->(f:File)
+RETURN l.title AS lesson, g.path AS lesson_file, c.subject AS fix_commit, f.path AS target_file
+```
+
+## MCP and agent integration
+
+Forewarn includes a small stdio MCP server:
+
+```bash
+forewarn mcp --store store/forewarn-demo.rl
+```
+
+Tools exposed:
+
+- `forewarn_before`
+- `forewarn_lesson`
+- `forewarn_record`
+- `forewarn_audit`
+
+The repository also includes `skills/forewarn/SKILL.md`, which teaches coding agents when to call Forewarn. Install it with:
+
+```bash
+forewarn skill install --agent claude
+# or: codex, copilot, devin
+```
+
+## Development and verification
+
+```bash
+pytest -q
+python -m compileall -q src scripts
+forewarn demo
+```
+
+The tests cover lesson parsing, file mention resolution, graph ingestion, indirect evidence, deterministic incident IDs, confirmed guards, re-ingest behavior, and audit output.
+
+## Current boundaries
+
+Forewarn deliberately ingests only explicit lessons written in `AGENTS.md`, `CLAUDE.md`, or files passed with `--lessons-from`. It does not execute commands found in those files, infer lessons from free-form prose, or treat fix commits as lessons; fix commits are evidence in the graph. Semantic extraction, cross-repository memory, and multi-machine sync are future work.
+
+## Hackathon context
+
+Built for the **Relate by Neo4j Hackathon 2026**, whose theme is **Context, Connected**. Forewarn uses connected context to make coding agents safer: instead of guessing which warning applies, they can follow relationships among lessons, files, tests, incidents, and fixes.

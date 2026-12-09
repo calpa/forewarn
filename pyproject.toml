@@ -25,3 +25,6 @@ packages = ["src/forewarn"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.hatch.build.targets.wheel.force-include]
+skills = "forewarn/skills"
