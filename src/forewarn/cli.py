@@ -12,6 +12,7 @@ from . import __version__
 from .actions import confirm_guard, record_incident
 from .gitutil import ensure_repo, remote_url
 from .ids import repo_id
+from .replay import format_replay, replay_repo
 from .store import close_store, open_store, rows
 
 SKILL_NAME = "forewarn"
@@ -100,6 +101,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--note")
     p.add_argument("--by", default="agent")
 
+    p = sub.add_parser("replay", help="back-test later fix commits against the graph at an earlier commit")
+    p.add_argument("--repo", help="path of the git repository (any level inside it)")
+    p.add_argument("--store", help="Relate store file to keep (default: a temporary file deleted at the end)")
+    p.add_argument("--until", required=True, help="anchor date (YYYY-MM-DD) or commit")
+    p.add_argument("--limit", type=int, default=100, help="maximum later fix commits to replay (default 100)")
+    p.add_argument("--json", action="store_true", help="print the full per-commit table as JSON")
+
     p = sub.add_parser("audit", help="find stale paths and lessons without a confirmed guard")
     _add_repo_store(p)
     p.add_argument("--json", action="store_true", help="print JSON")
@@ -161,6 +169,16 @@ def run(args: argparse.Namespace) -> int:
     from .query import audit_data, baseline_matches, find_lessons, format_audit, format_before
 
     root = _context_root(args.repo)
+
+    if args.command == "replay":
+        if root is None:
+            raise SystemExit("--repo is required")
+        result = replay_repo(root, args.until, limit=args.limit, store_path=args.store)
+        if args.json:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        else:
+            print(format_replay(result))
+        return 0
 
     if args.command == "ingest":
         from .ingest import ingest_repo

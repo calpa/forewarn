@@ -147,6 +147,14 @@ Three hand-checked cases show graph evidence that text search misses:
 
 The honest limit is coverage, not a claim of completeness: Forewarn only finds lessons connected by explicit mentions, ingested fix commits, and co-change history. It does not understand Rust semantics, does not model individual Rust `#[test]` functions, and can still miss relevant warnings when a fix does not touch the lesson-mentioned file; [`cases/relate-negative-cli-hub.md`](cases/relate-negative-cli-hub.md) shows the opposite boundary, where specificity weighting correctly suppresses a hub-driven irrelevant CLI lesson.
 
+## Does it warn before the fix?
+
+`forewarn replay` back-tests an earlier graph against later fix commits. On Relate at anchor `c96bdee8f` (2026-11-20), replaying the newest 100 later fixes reported:
+
+> Replay anchor c96bdee8f (2026-11-20): 100 later fix commits; graph-only relevant 0, both relevant 8, graph false alarms 12, unwarned 77.
+
+Those numbers are deliberately not varnished: some “relevant” hits are only hub-file overlap, and some process lessons are falsely counted as irrelevant. [`cases/replay-relate.md`](cases/replay-relate.md) gives the exact command, output, checked rows, and limits.
+
 ## Where the data lives
 
 A generated demo store is included at:
