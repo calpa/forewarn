@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree
 
 from .ids import file_id, incident_id, lesson_id, test_id
 from .query import normalize_input_path
@@ -219,8 +220,6 @@ for name in sorted(n for n in vars(module) if n.startswith("test_")):
         print("error\t" + name + "\t" + type(error).__name__ + ": " + " ".join(str(error).split()))
 """
 
-_PYTEST_SUMMARY = re.compile(r"^(PASSED|FAILED|ERROR|SKIPPED)\s+(?:\[\d+\]\s+)?(?P<where>\S+?)(?:\s+-\s+(?P<detail>.*))?$")
-
 
 def pytest_available() -> bool:
     return importlib.util.find_spec("pytest") is not None
@@ -232,22 +231,30 @@ def _child_environment() -> dict[str, str]:
 
 
 def _run_with_pytest(root: Path, node_ids: list[str]) -> list[dict]:
-    """Run test node ids through pytest, which provides the fixtures. Nothing is written into the repository."""
+    """Run test node ids through pytest, which provides the fixtures. Nothing is written into the repository.
+
+    Results come from pytest's XML report, written to a temporary directory outside the repository. Its text
+    summary is not read: pytest shortens those lines to the terminal width, so on an 80-column terminal the
+    same failure read `failed: Assert…` where it read `failed: AssertionError` on CI (pytest does not shorten
+    lines there). A review found this on 2026-12-09.
+    """
     environment = _child_environment()
-    proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rA", "--no-header", *node_ids],
-        cwd=root, capture_output=True, text=True, env=environment,
-    )
-    statuses = {"PASSED": "passed", "FAILED": "failed", "ERROR": "error", "SKIPPED": "skipped"}
     results = []
-    for line in proc.stdout.splitlines():
-        match = _PYTEST_SUMMARY.match(line.strip())
-        if match:
-            results.append({
-                "test_name": match["where"].split("::")[-1],
-                "status": statuses[match[1]],
-                "detail": " ".join((match["detail"] or "").split()),
-            })
+    with tempfile.TemporaryDirectory(prefix="forewarn-check-") as scratch:
+        report = Path(scratch) / "pytest.xml"
+        proc = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rA", "--no-header", f"--junitxml={report}", *node_ids],
+            cwd=root, capture_output=True, text=True, env=environment,
+        )
+        if report.exists():
+            for case in ElementTree.parse(report).iter("testcase"):
+                status, detail = "passed", ""
+                for child in case:
+                    if child.tag in ("failure", "error", "skipped"):
+                        status = "failed" if child.tag == "failure" else child.tag
+                        detail = child.get("message") or ""
+                first_line = next(iter(detail.splitlines()), "")
+                results.append({"test_name": case.get("name"), "status": status, "detail": " ".join(first_line.split())})
     ran = {item["test_name"] for item in results}
     for node_id in node_ids:
         if node_id.split("::")[-1] not in ran:

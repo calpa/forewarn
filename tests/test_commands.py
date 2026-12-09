@@ -141,9 +141,8 @@ def test_before_says_which_files_it_does_not_know_and_what_it_left_out(tmp_path)
         close_store(conn)
 
 
-def test_check_runs_a_guard_that_needs_a_fixture_through_pytest(tmp_path):
-    import hashlib
-
+def _store_with_a_guard_that_needs_a_fixture(tmp_path):
+    """The fixture, a test file whose tests take `tmp_path`, and a confirmed guard on that file."""
     root, store, repo = _ingested(tmp_path)
     _write(root, "tests/test_with_fixture.py", (
         "import pytest\n\n\n"
@@ -159,6 +158,13 @@ def test_check_runs_a_guard_that_needs_a_fixture_through_pytest(tmp_path):
         confirm_guard(conn, repo, root, lesson_ref=lesson_id, test_ref="tests/test_with_fixture.py", by="test")
     finally:
         close_store(conn)
+    return root, store, repo, lesson_id
+
+
+def test_check_runs_a_guard_that_needs_a_fixture_through_pytest(tmp_path):
+    import hashlib
+
+    root, store, repo, lesson_id = _store_with_a_guard_that_needs_a_fixture(tmp_path)
     before_check = hashlib.sha256(store.read_bytes()).hexdigest()
 
     checked = _command(root, store, "check", "--lesson", lesson_id)
@@ -171,6 +177,19 @@ def test_check_runs_a_guard_that_needs_a_fixture_through_pytest(tmp_path):
     # Running the guards leaves nothing behind, in the repository or in the store.
     assert not (root / ".pytest_cache").exists() and not (root / "tests" / "__pycache__").exists()
     assert hashlib.sha256(store.read_bytes()).hexdigest() == before_check
+
+
+def test_check_keeps_the_whole_failure_on_an_80_column_terminal(tmp_path, monkeypatch):
+    # Off CI and on an 80-column terminal, pytest shortens its text summary, so this failure used to read
+    # `failed: Assert…`. The result comes from pytest's XML report now.
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("COLUMNS", "80")
+    root, store, repo, lesson_id = _store_with_a_guard_that_needs_a_fixture(tmp_path)
+
+    checked = _command(root, store, "check", "--lesson", lesson_id)
+
+    assert checked.returncode == 1, checked.stderr
+    assert "tests/test_with_fixture.py::test_a_missing_file_is_missing — failed: AssertionError: assert False" in checked.stdout
 
 
 def test_a_guard_that_needs_a_fixture_is_not_run_without_pytest(tmp_path, monkeypatch):
