@@ -70,13 +70,6 @@ forewarn ingest --repo /path/to/repo
 forewarn before --repo /path/to/repo --files src/example.py --baseline
 ```
 
-Forewarn can also index itself:
-
-```bash
-forewarn ingest --repo . --store /tmp/forewarn-self.rl
-forewarn before --repo . --store /tmp/forewarn-self.rl --files src/forewarn/store.py --baseline
-```
-
 Optional ingestion flags:
 
 ```bash
@@ -114,6 +107,27 @@ Compare graph evidence with text search or remove evidence types:
 forewarn before --repo /path/to/repo --files api.py --baseline
 forewarn before --repo /path/to/repo --files api.py --ablate co_changed,fix_commit
 ```
+
+## Forewarn on itself
+
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards, so Forewarn can be asked about its own code:
+
+```bash
+forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/actions.py
+```
+
+One lesson from that run (there are more, this one arrived through co-change):
+
+```text
+  L-15b8e9935c. A `path::name` reference never falls back to the file. [direct] (strength=1.20 confidence=curated source=AGENTS.md:18-18)
+     matched files: src/forewarn/actions.py
+     direct: Lesson -MENTIONS(exact)-> src/forewarn/actions.py
+     guards:
+       - test_a_function_reference_never_falls_back_to_the_file (confirmed, named, exists): calpa/forewarn:tests/test_dogfood.py::test_a_function_reference_never_falls_back_to_the_file
+       - test_dogfood.py (candidate, mentioned, exists): calpa/forewarn:tests/test_dogfood.py
+```
+
+Most of these lessons were learned while building Forewarn: a demo that reused its store showed an earlier run's guards, one lesson that named a test file listed every test in that file as its guard, and a `path::name` reference silently overwrote the real test node. `forewarn audit --repo . --store store/forewarn-self.rl` reports two lessons without a confirmed guard, both process notes rather than code.
 
 ## A real repository: Relate itself
 
@@ -204,9 +218,10 @@ forewarn skill install --agent claude
 pytest -q
 python -m compileall -q src scripts
 forewarn demo
+python scripts/build_self_store.py
 ```
 
-The tests cover lesson parsing, file mention resolution, graph ingestion, indirect evidence, deterministic incident IDs, confirmed guards, re-ingest behavior, and audit output.
+`tests/` covers lesson parsing, file mention resolution, graph ingestion, indirect evidence and its weighting, deterministic incident IDs, confirmed guards, re-ingest behavior, the MCP server, the demo's reproducibility, audit output, and the three Relate cases against the committed store. `tests/test_dogfood.py` is also what this repository's own lessons point at. Continuous integration runs the same steps on Ubuntu and macOS with Python 3.10 and 3.13.
 
 ## Current boundaries
 

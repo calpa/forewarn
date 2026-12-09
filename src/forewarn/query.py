@@ -38,10 +38,14 @@ _LESSON_SELECT = (
 def normalize_input_path(repo_root: str | Path | None, value: str) -> str:
     """Make a user-supplied path relative to the repository root when it is inside it."""
     text = str(value).strip()
-    if repo_root is not None and not PurePosixPath(text).is_absolute():
+    if repo_root is not None:
         root = Path(repo_root).resolve()
+        given = Path(text)
         try:
-            candidate = (root / text).resolve()
+            # A relative path is taken from the repository root; an absolute one is kept only
+            # if it is inside the repository, as a path relative to its root. Node ids are
+            # repository-relative, so a checkout elsewhere never creates a second node.
+            candidate = (given if given.is_absolute() else root / given).resolve()
             return norm_path(str(candidate.relative_to(root)))
         except (ValueError, OSError):
             pass

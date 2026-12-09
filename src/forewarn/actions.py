@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .ids import file_id, incident_id, lesson_id, norm_path, test_id
 from .lessons import test_framework
@@ -108,6 +108,35 @@ def record_incident(
     return _atomic(conn, operation)
 
 
+def resolve_test(conn, repo: str, repo_root: str | Path, test_ref: str) -> str | None:
+    """The id of the test a reference names, creating nothing.
+
+    A reference is a test id, `path::name` (one test function), a test file path (the file's
+    own node), or a bare test name. A function reference must never fall back to the file:
+    that used to overwrite the function's node with a bogus path.
+    """
+    ref = test_ref.strip()
+    for candidate in (ref, f"{repo}:{ref}"):
+        exact = rows(conn, "MATCH (t:Test {repo: $repo, id: $id}) RETURN t.id AS id", {"repo": repo, "id": candidate})
+        if exact:
+            return exact[0]["id"]
+    path, _, name = normalize_input_path(repo_root, ref).partition("::")
+    if name:
+        hit = rows(conn, "MATCH (t:Test {repo: $repo, path: $path, name: $name}) RETURN t.id AS id", {"repo": repo, "path": path, "name": name})
+        return hit[0]["id"] if len(hit) == 1 else None
+    hits = rows(conn, "MATCH (t:Test {repo: $repo, path: $path}) RETURN t.id AS id", {"repo": repo, "path": path})
+    if len(hits) == 1:
+        return hits[0]["id"]
+    if len(hits) > 1:
+        # Several test functions share the file and the reference is the file: use a node for the file itself.
+        file_node = test_id(repo, path, PurePosixPath(path).name)
+        return file_node if any(row["id"] == file_node for row in hits) else sorted(row["id"] for row in hits)[0]
+    by_name = rows(conn, "MATCH (t:Test {repo: $repo, name: $name}) RETURN t.id AS id", {"repo": repo, "name": ref})
+    if len(by_name) == 1:
+        return by_name[0]["id"]
+    return None
+
+
 def confirm_guard(
     conn,
     repo: str,
@@ -123,38 +152,17 @@ def confirm_guard(
         if not lesson:
             raise ValueError(f"Lesson not found: {lesson_ref}")
 
-        exact = rows(conn, "MATCH (t:Test {repo: $repo, id: $id}) RETURN t.id AS id", {"repo": repo, "id": test_ref})
-        if exact:
-            tid = exact[0]["id"]
-        else:
-            path = normalize_input_path(repo_root, test_ref)
-            matches = rows(conn, "MATCH (t:Test {repo: $repo, path: $path}) RETURN t.id AS id", {"repo": repo, "path": path})
-            if matches:
-                tid = sorted(row["id"] for row in matches)[0]
-            else:
-                name = Path(path).name
-                tid = test_id(repo, path, name)
-                conn.execute(
-                    "MERGE (t:Test {id: $id}) SET t += $props",
-                    {
-                        "id": tid,
-                        "props": {
-                            "id": tid,
-                            "repo": repo,
-                            "path": norm_path(path),
-                            "name": name,
-                            "framework": test_framework(path),
-                            "exists": (Path(repo_root) / path).is_file(),
-                        },
-                    },
-                )
+        tid = resolve_test(conn, repo, repo_root, test_ref)
+        if tid is None:
+            raise ValueError(f"No test matches {test_ref!r}")
 
         verified_at = _now()
         conn.execute(
             """
             MATCH (t:Test {id: $tid}), (l:Lesson {id: $lid})
             MERGE (t)-[g:GUARDS]->(l)
-            SET g.status = 'confirmed', g.verified_at = $verified_at, g.verified_by = $by, g.note = $note
+            SET g.status = 'confirmed', g.verified_at = $verified_at, g.verified_by = $by, g.note = $note,
+                g.how = coalesce(g.how, 'named')
             """,
             {"tid": tid, "lid": lesson["id"], "verified_at": verified_at, "by": by, "note": note},
         )

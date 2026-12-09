@@ -12,7 +12,7 @@ def test_fixture_ingest_before_record_guard_audit(tmp_path):
     try:
         summary = ingest_repo(conn, root, history=300, store_path=store)
         assert summary.lessons == 1
-        assert summary.tests == 2
+        assert summary.tests == 3  # the test file and its two test functions
         assert summary.fix_commits == 1
         assert summary.co_changed > 0
 

@@ -138,8 +138,11 @@ def run_demo(store_path: Path | str, fixture_dir: Path | str | None = None) -> P
     temp = None
     if fixture_dir is None:
         temp = tempfile.mkdtemp(prefix="forewarn-demo-")
-        fixture_dir = Path(temp) / "repo"
-    root = make_fixture(fixture_dir)
+        fixture_dir = Path(temp)
+    # The example repository always lives in a directory called `repo`: without a remote its
+    # repository id is its directory name, and that id is part of every lesson and incident id.
+    # A different directory would make the "same" demo print different ids.
+    root = make_fixture(Path(fixture_dir) / "repo")
 
     print("1. ingest")
     conn = open_store(store_path)

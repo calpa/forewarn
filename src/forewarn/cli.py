@@ -110,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("demo", help="run the whole loop on the fixed example repository")
     p.add_argument("--store", default="store/forewarn-demo.rl", help="persistent Relate store written by the demo")
-    p.add_argument("--fixture-dir", help="empty directory to keep the example repository in (default: a temporary directory)")
+    p.add_argument("--fixture-dir", help="directory to keep the example repository in (it is created inside, as 'repo'); default: a temporary directory that is deleted afterwards")
 
     p = sub.add_parser("skill", help="install the note that tells agents when to call Forewarn")
     p.add_argument("skill_command", choices=["install"])

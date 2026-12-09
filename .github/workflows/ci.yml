@@ -32,6 +32,10 @@ jobs:
         run: |
           forewarn ingest --repo . --store "$RUNNER_TEMP/forewarn-self.rl"
           forewarn before --repo . --store "$RUNNER_TEMP/forewarn-self.rl" --files src/forewarn/store.py --baseline
+      - name: The committed self store shows this project's own lessons with confirmed guards
+        run: |
+          out="$(forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py)"
+          printf '%s\n' "$out" | grep -q "confirmed" && printf '%s\n' "$out" | grep -q "hub file must not carry a lesson"
       - name: The committed demo store still answers the demo's question
         run: |
           forewarn before --store store/forewarn-demo.rl --files api.py --baseline

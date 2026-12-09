@@ -118,25 +118,33 @@ def collect_repo_model(root: Path, extra_globs: list[str] | tuple[str, ...], his
     tests_by_path: dict[str, list[dict]] = defaultdict(list)
     test_paths = [path for path in tracked if is_test_path(path)]
     for path in test_paths:
+        framework = test_framework(path)
+        # Every test file is one Test node of its own. A lesson that names the file is
+        # connected to that node, not to every test function inside it.
+        file_row = {
+            "id": file_id(repo, path),
+            "repo": repo,
+            "path": path,
+            "name": PurePosixPath(path).name,
+            "framework": framework,
+            "exists": True,
+        }
+        tests.append(file_row)
+        tests_by_path[path].append(file_row)
         names: list[str] = []
         if path.endswith(".py"):
             content = (root / path).read_text(encoding="utf-8", errors="replace")
             names = python_test_names(content)
-        if not names:
-            names = [PurePosixPath(path).name]
-        framework = test_framework(path)
         for name in names:
             tid = test_id(repo, path, name)
-            row = {
+            tests.append({
                 "id": tid,
                 "repo": repo,
                 "path": path,
                 "name": name,
                 "framework": framework,
                 "exists": True,
-            }
-            tests.append(row)
-            tests_by_path[path].append(row)
+            })
 
     guards_by_pair: dict[tuple[str, str], dict] = {}
     for mention in mentions:
