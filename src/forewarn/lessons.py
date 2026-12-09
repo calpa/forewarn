@@ -11,6 +11,7 @@ from .ids import norm_path
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _TOP_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s+(.*)$")
 _BOLD_START = re.compile(r"^\s*(?:\*\*|__)(.+?)(?:\*\*|__)")
+_BOLD_ANYWHERE = re.compile(r"\*\*(.+?)\*\*")
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _BARE_PATH = re.compile(
     r"(?<![\w@])(?:\.?(?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,10}|[A-Za-z0-9_.-]+\.(?:py|ts|tsx|js|jsx|rs|go|md|toml|ya?ml|json|java|rb|php|css|html))(?![\w])"
@@ -68,9 +69,12 @@ def strip_markdown(text: str) -> str:
 def _first_sentence(text: str) -> str:
     compact = " ".join(text.split())
     match = _SENTENCE_END.match(compact)
-    if match:
-        return match.group(1)[:80]
-    return compact[:80]
+    sentence = match.group(1) if match else compact[:120]
+    # A bold lead anywhere in the first sentence is the author's own title for the item.
+    bold = _BOLD_ANYWHERE.search(sentence)
+    if bold and bold.group(1).strip():
+        return bold.group(1).strip()[:80]
+    return strip_markdown(sentence)[:80]
 
 
 def parse_lessons(markdown: str, source: str) -> list[ParsedLesson]:
