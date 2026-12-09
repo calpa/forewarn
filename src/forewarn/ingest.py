@@ -69,6 +69,9 @@ def collect_repo_model(root: Path, extra_globs: list[str] | tuple[str, ...], his
     tracked = ls_files(root)
     ingested_at = _utc_now()
 
+    # A file deleted from the working tree but still in the index counts as gone: that is what
+    # an agent working in the checkout sees.
+    tracked = [path for path in tracked if (root / path).is_file()]
     file_rows: dict[str, dict] = {}
     for path in tracked:
         fid = file_id(repo, path)
@@ -290,6 +293,7 @@ def write_model(conn, model: dict) -> None:
                 {"repo": repo, "sources": sources},
             )
         current_lesson_ids = {row["id"] for row in model["lessons"]}
+        kept_stale: list[dict] = []
         obsolete = [row["id"] for row in existing_lessons if row["id"] not in current_lesson_ids]
         if obsolete:
             conn.execute("UNWIND $ids AS id MATCH (l:Lesson {id: id}) DETACH DELETE l", {"ids": obsolete})
@@ -297,11 +301,24 @@ def write_model(conn, model: dict) -> None:
         lesson_rows = [{"id": row["id"], "props": row} for row in model["lessons"]]
         if lesson_rows:
             conn.execute(_unwind_props(lesson_rows, "Lesson"), {"rows": lesson_rows})
+            # A lesson whose text is unchanged (its id hashes the text) still names a file that
+            # has since been deleted. That mention is kept, pointing at the missing file, so the
+            # audit can report the stale path instead of silently calling the lesson clean.
+            kept_stale = rows(
+                conn,
+                """
+                MATCH (l:Lesson)-[m:MENTIONS]->(f:File {exists: false})
+                WHERE l.id IN $ids
+                RETURN l.id AS lesson_id, f.id AS file_id, m.via AS via
+                """,
+                {"ids": sorted(current_lesson_ids)},
+            )
             conn.execute(
                 "UNWIND $ids AS id MATCH (l:Lesson {id: id})-[m:MENTIONS]->() DELETE m",
                 {"ids": sorted(current_lesson_ids)},
             )
-        if model["mentions"]:
+        mentions = [*model["mentions"], *kept_stale]
+        if mentions:
             conn.execute(
                 """
                 UNWIND $rows AS row
@@ -309,7 +326,7 @@ def write_model(conn, model: dict) -> None:
                 MERGE (l)-[m:MENTIONS]->(f)
                 SET m.via = row.via
                 """,
-                {"rows": model["mentions"]},
+                {"rows": mentions},
             )
 
         test_rows = [{"id": row["id"], "props": row} for row in model["tests"]]

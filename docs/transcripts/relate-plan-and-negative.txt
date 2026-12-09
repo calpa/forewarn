@@ -1,0 +1,30 @@
+$ forewarn before --store store/relate.rl --files relate/relate-model/src/agent_plan.rs --baseline
+Text search alone: 0 lesson(s)
+Connected lessons: 1 of 1
+  L-9ba30b612e. The Python wheel bundles a library skill
+     evidence: fix_commit, 0.45 · candidate · AGENTS.md:86-89
+     lesson:   The Python wheel bundles a library skill
+     lesson:   (`surfaces/relate-python/python/relate/.agents/skills/relate/SKILL.md`, library-skills.io / Agent Skills
+     lesson:   format); Python API change → update it same change. Same rule for any other surface bundling a library skill
+     path:     relate/relate-model/src/agent_plan.rs <-TOUCHED- 4aeb10a27 (fix(model): the relate.plan/v1 document carries the vector-scan, ExpandInto and HashJoin counters (#1114)) -TOUCHED-> surfaces/relate-python/python/relate/.agents/skills/relate/SKILL.md <-MENTIONS- lesson
+               1 fix commit(s) through a file that 2 of the fix commits in the window touch (specificity 0.746)
+     also:     1 more evidence row(s), strongest first in the JSON output
+     guards:   none recorded
+Guard status is an assertion by a person or an agent; `forewarn check` runs a lesson's guarding tests.
+
+$ forewarn before --store store/relate.rl --files relate/relate-model/src/plan_metrics_wire.rs
+Connected lessons: 1 of 2 (1 more below the evidence floor of 0.2 not shown)
+  L-9ba30b612e. The Python wheel bundles a library skill
+     evidence: fix_commit, 0.45 · candidate · AGENTS.md:86-89
+     lesson:   The Python wheel bundles a library skill
+     lesson:   (`surfaces/relate-python/python/relate/.agents/skills/relate/SKILL.md`, library-skills.io / Agent Skills
+     lesson:   format); Python API change → update it same change. Same rule for any other surface bundling a library skill
+     path:     relate/relate-model/src/plan_metrics_wire.rs <-TOUCHED- 4aeb10a27 (fix(model): the relate.plan/v1 document carries the vector-scan, ExpandInto and HashJoin counters (#1114)) -TOUCHED-> surfaces/relate-python/python/relate/.agents/skills/relate/SKILL.md <-MENTIONS- lesson
+               1 fix commit(s) through a file that 2 of the fix commits in the window touch (specificity 0.746)
+     also:     1 more evidence row(s), strongest first in the JSON output
+     guards:   none recorded
+Guard status is an assertion by a person or an agent; `forewarn check` runs a lesson's guarding tests.
+
+$ forewarn before --store store/relate.rl --files relate/relate-storage/src/codec/markdown.rs --baseline
+Text search alone: 0 lesson(s)
+No lesson is connected to these files. 1 weak connection(s) below the evidence floor of 0.2 were not shown.

@@ -1,0 +1,31 @@
+1. ingest
+   repo=repo files=5 lessons=1 tests=3
+   fix_commits=1 co_changed_edges=5
+   store=/tmp/fw-tr-demo.rl
+
+2. before editing api.py
+Baseline text search: 0 lesson(s)
+Connected lessons: 1
+  L-5e0f7a686f. Do not round invoice totals twice. [fix_commit] (strength=0.60 confidence=curated source=AGENTS.md:5-5)
+     matched files: api.py
+     fix evidence: Lesson -MENTIONS-> legacy.py <-TOUCHED- f508e45a7 (fix: keep invoice rounding in cents) -TOUCHED-> api.py
+       (1 fix commit(s) through a file that 1 of the fix commits in the window touch; specificity 1.0)
+     co-change evidence: Lesson -MENTIONS-> tests/test_legacy.py -CO_CHANGED(count=1, share=0.333)- api.py
+     co-change evidence: Lesson -MENTIONS-> legacy.py -CO_CHANGED(count=2, share=0.5)- api.py
+     guards:
+       - test_legacy.py (candidate, mentioned, exists): repo:tests/test_legacy.py
+
+3. record
+   incident=I-663a3b40bf lesson=L-5e0f7a686f
+
+4. guard
+   repo:tests/test_legacy.py -> L-5e0f7a686f status=confirmed
+
+5. audit
+Lessons audited: 1
+Stale paths:
+  none
+Lessons without confirmed guards:
+  none
+
+Persistent Relate store: /tmp/fw-tr-demo.rl

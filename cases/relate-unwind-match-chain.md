@@ -5,21 +5,28 @@ Target file: `relate/relate-executor/src/exec/match_chain.rs` in `relatedb/relat
 ## Command
 
 ```bash
-.venv/bin/forewarn before --repo /tmp/fw-devin-2/relate --store store/relate.rl --files relate/relate-executor/src/exec/match_chain.rs --baseline
+forewarn before --store store/relate.rl --files relate/relate-executor/src/exec/match_chain.rs --baseline
 ```
+
+No clone of Relate is needed for this one: the committed store answers on its own.
 
 ## Output
 
 ```text
-Baseline text search: 0 lesson(s)
-Connected lessons: 1
-  L-f5a86f6c51. `UNWIND` never materializes into a consumer that can fold. [fix_commit] (strength=0.80 confidence=candidate source=AGENTS.md:334-345)
-     matched files: relate/relate-executor/src/exec/match_chain.rs
-     fix evidence: Lesson -MENTIONS-> relate/relate/tests/integration/order_by_top_k_bounds.rs <-TOUCHED- cb76a0368 (fix(executor): per-clause ClassSlots and direct TopKWindow streaming on multi-MATCH chains (#1365)) -TOUCHED-> relate/relate-executor/src/exec/match_chain.rs
-       (1 fix commit(s) through a file that 1 of the fix commits in the window touch; specificity 1.0)
-     co-change evidence: Lesson -MENTIONS-> relate/relate/tests/integration/order_by_top_k_bounds.rs -CO_CHANGED(count=2, share=0.125)- relate/relate-executor/src/exec/match_chain.rs
-     guards:
-       - order_by_top_k_bounds.rs (confirmed, mentioned, exists): relatedb/relate:relate/relate/tests/integration/order_by_top_k_bounds.rs
+Text search alone: 0 lesson(s)
+Connected lessons: 1 of 1
+  L-f5a86f6c51. `UNWIND` never materializes into a consumer that can fold.
+     evidence: fix_commit, 0.60 · candidate · AGENTS.md:334-345
+     lesson:   **`UNWIND` never materializes into a consumer that can fold.** The dispatcher parks the generator for every
+     lesson:   `WITH`/`RETURN` follower (`projection_follows`, the one predicate `UNWIND`, `LOAD CSV` and `CALL { … }` park
+     lesson:   by) and the projection decides fold against collect from its own once-resolved bounds
+     path:     relate/relate-executor/src/exec/match_chain.rs <-TOUCHED- cb76a0368 (fix(executor): per-clause ClassSlots and direct
+               TopKWindow streaming on multi-MATCH chains (#1365)) -TOUCHED->
+               relate/relate/tests/integration/order_by_top_k_bounds.rs <-MENTIONS- lesson
+               1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
+     also:     1 more evidence row(s), strongest first in the JSON output
+     guards:   confirmed: order_by_top_k_bounds.rs (exists)
+Guard status is an assertion by a person or an agent; `forewarn check` runs a lesson's guarding tests.
 ```
 
 ## Why it matters
@@ -28,12 +35,22 @@ The lesson at `AGENTS.md:334-345` says that a generated `UNWIND` feed must strea
 
 ## Guarding test
 
-Confirmed guard: `relate/relate/tests/integration/order_by_top_k_bounds.rs`.
+Confirmed guard: `relate/relate/tests/integration/order_by_top_k_bounds.rs`, the whole file.
 
-The pinned file explains the invariant at `relate/relate/tests/integration/order_by_top_k_bounds.rs:46-53` in `an_unwind_feed_streams_into_the_window_whatever_the_input_count`. The same fix commit also added the multi-`MATCH` window regression tests, including `multi_match_chains_stream_last_stage_directly_into_top_k_window` at `relate/relate/tests/integration/order_by_top_k_bounds.rs:403-448`. Forewarn does not model individual Rust `#[test]` functions as separate `Test` nodes, so the confirmed guard uses the test file path rather than `path::name`; the case-verification note in the store says this.
+The pinned file explains the invariant at `relate/relate/tests/integration/order_by_top_k_bounds.rs:46-53` in `an_unwind_feed_streams_into_the_window_whatever_the_input_count`: an `UNWIND` feed is folded as it arrives, which is what the lesson requires. The same fix commit also added `multi_match_chains_stream_last_stage_directly_into_top_k_window` at lines 403-448. Rust `#[test]` functions are not separate nodes in Forewarn, so the guard is the file. The confirmation is that reading, written down in `store/relate-guards.json`; the lesson names the file, which is why Forewarn linked it. Forewarn does not run this test (`forewarn check` runs plain Python test functions only).
 
-## Text baseline
+## Without the two indirect relationships
+
+```bash
+forewarn before --store store/relate.rl --files relate/relate-executor/src/exec/match_chain.rs --ablate fix_commit,co_changed
+```
 
 ```text
-Baseline text search: 0 lesson(s)
+No lesson is connected to these files.
+```
+
+## Text search alone
+
+```text
+Text search alone: 0 lesson(s)
 ```

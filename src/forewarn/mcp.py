@@ -6,9 +6,10 @@ import json
 import sys
 from pathlib import Path
 
-from .actions import confirm_guard, record_incident
+from . import __version__
+from .actions import record_incident
 from .gitutil import ensure_repo
-from .query import audit_data, find_lessons, format_audit, format_before
+from .query import audit_data, before, format_audit, format_report
 from .store import close_store, open_store, rows
 
 TOOLS = [
@@ -99,7 +100,7 @@ def serve(store_path: str | Path, cwd: str | Path) -> int:
                 {
                     "protocolVersion": request.get("params", {}).get("protocolVersion", "2024-11-05"),
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "forewarn", "version": "0.1.0"},
+                    "serverInfo": {"name": "forewarn", "version": __version__},
                 },
             )
             continue
@@ -122,8 +123,8 @@ def serve(store_path: str | Path, cwd: str | Path) -> int:
             conn = open_store(store_path, read_only=read_only)
             repo, root = _repo_and_root(conn, cwd)
             if name == "forewarn_before":
-                entries = find_lessons(conn, repo, root, list(args.get("files") or []), limit=int(args.get("limit") or 5))
-                payload = format_before(entries)
+                report = before(conn, repo, root, list(args.get("files") or []), limit=int(args.get("limit") or 5))
+                payload = format_report(report)
             elif name == "forewarn_lesson":
                 ref = str(args.get("id") or "")
                 found = rows(

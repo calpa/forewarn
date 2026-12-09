@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 from forewarn.actions import confirm_guard
-from forewarn.ids import repo_id
 from forewarn.ingest import ingest_repo
 from forewarn.store import close_store, open_store, rows
 

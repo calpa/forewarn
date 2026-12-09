@@ -21,18 +21,16 @@ class CommitInfo:
     files: tuple[str, ...]
 
 
-def git(repo: str | Path, *args: str, check: bool = True) -> str:
-    proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+def _git_bytes(repo: str | Path, *args: str, check: bool = True) -> bytes:
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
     if check and proc.returncode != 0:
-        message = proc.stderr.strip() or proc.stdout.strip() or "git failed"
+        message = (proc.stderr.strip() or proc.stdout.strip()).decode("utf-8", "replace") or "git failed"
         raise GitError(message)
     return proc.stdout
+
+
+def git(repo: str | Path, *args: str, check: bool = True) -> str:
+    return _git_bytes(repo, *args, check=check).decode("utf-8", "replace")
 
 
 def ensure_repo(path: str | Path) -> Path:
@@ -53,38 +51,53 @@ def head_sha(repo: str | Path) -> str | None:
 
 
 def ls_files(repo: str | Path) -> list[str]:
-    return [norm_path(line) for line in git(repo, "ls-files").splitlines() if line.strip()]
+    """Tracked files and new ones not yet added; ignored files are left out.
 
-
-def log_commits(repo: str | Path, limit: int) -> list[CommitInfo]:
-    """Read the subjects, dates, and changed files for the N most recent commits.
-
-    Use ASCII record and unit separators between commits and fields so punctuation in
-    commit subjects does not affect parsing. Filenames containing newlines are outside
-    the scope of the hackathon MVP.
+    An agent's new test is worth indexing before it is committed. `-z` gives one NUL-terminated
+    path per record, never quoted, whatever characters a name holds.
     """
-    if limit <= 0 or head_sha(repo) is None:
-        return []
-    fmt = "%x1e%H%x1f%ad%x1f%s"
-    raw = git(
-        repo,
-        "log",
-        "--no-renames",
-        "--date=short",
-        f"--format={fmt}",
-        "--name-only",
-        "-n",
-        str(limit),
-    )
+    out = _git_bytes(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return list(dict.fromkeys(norm_path(path.decode("utf-8", "replace")) for path in out.split(b"\0") if path))
+
+
+def _split_log(raw: bytes) -> list[CommitInfo]:
+    """Split `git log --format=%x00… -z --name-only` output.
+
+    Each record starts with a NUL. A commit's header carries its sha, date and subject around
+    unit separators; the records that follow, up to the next NUL-terminated header, are its paths.
+    """
     commits: list[CommitInfo] = []
-    for entry in raw.split("\x1e"):
-        lines = entry.strip("\n").splitlines()
-        if not lines or not lines[0].strip():
-            continue
-        parts = lines[0].strip().split("\x1f", 2)
-        if len(parts) != 3:
-            continue
-        sha, date, subject = parts
-        files = tuple(dict.fromkeys(norm_path(line) for line in lines[1:] if line.strip()))
-        commits.append(CommitInfo(sha=sha, date=date, subject=subject, files=files))
+    sha = date = subject = None
+    files: list[str] = []
+
+    def flush() -> None:
+        if sha is not None:
+            commits.append(CommitInfo(sha=sha, date=date, subject=subject, files=tuple(dict.fromkeys(files))))
+
+    for record in raw.split(b"\0"):
+        text = record.decode("utf-8", "replace")
+        parts = text.split("\x1f", 2)
+        if len(parts) == 3 and len(parts[0]) == 40 and all(char in "0123456789abcdef" for char in parts[0]):
+            flush()
+            sha, date, subject = parts
+            files = []
+        elif text.strip() and sha is not None:
+            files.append(norm_path(text))
+    flush()
     return commits
+
+
+def log_commits(repo: str | Path, limit: int | None = None, *, revision: str = "HEAD") -> list[CommitInfo]:
+    """Read the subjects, dates and changed files of recent non-merge commits.
+
+    `revision` is any revision range: `HEAD` for the whole history, `abc..HEAD` for what landed
+    after `abc`. Merge commits are left out: a merge lists every file of the merged branch as
+    changed, which would make unrelated files look as if they change together.
+    """
+    args = ["log", "--no-merges", "--no-renames", "--date=short", "--format=%x00%H%x1f%ad%x1f%s", "--name-only", "-z"]
+    if limit is not None:
+        if limit <= 0 or head_sha(repo) is None:
+            return []
+        args += ["-n", str(limit)]
+    args.append(revision)
+    return _split_log(_git_bytes(repo, *args))

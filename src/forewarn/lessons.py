@@ -74,7 +74,10 @@ def _first_sentence(text: str) -> str:
     bold = _BOLD_ANYWHERE.search(sentence)
     if bold and bold.group(1).strip():
         return bold.group(1).strip()[:80]
-    return strip_markdown(sentence)[:80]
+    plain = strip_markdown(sentence)
+    # Without a bold lead the first clause is the title; a path or an aside that follows is not.
+    clause = re.split(r"\s[(;]", plain, maxsplit=1)[0].strip(" ,:")
+    return (clause or plain)[:80]
 
 
 def parse_lessons(markdown: str, source: str) -> list[ParsedLesson]:

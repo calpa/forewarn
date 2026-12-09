@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from forewarn import fixture, query, store
+from forewarn.actions import confirm_guard
 from forewarn.ingest import ingest_repo
 from forewarn.ids import repo_id
 
@@ -64,8 +66,11 @@ def test_a_demo_starts_from_a_fresh_store(tmp_path, capsys):
             fixture.run_demo(target, tmp_path / name)
         outputs.append(buffer.getvalue())
     assert outputs[0] == outputs[1]
-    assert "Baseline text search: 0 lesson(s)" in outputs[0]
+    assert "Text search alone: 0 lesson(s)" in outputs[0]
     assert "status=confirmed" in outputs[0]
+    # The demo proves that its guard is real: the test fails on the old code and passes on the fix.
+    assert "tests/test_legacy.py::test_invoice_total_cents — failed" in outputs[0]
+    assert "2 of 2 guarding test(s) passed" in outputs[0]
     conn = store.open_store(target, read_only=True)
     try:
         assert store.rows(conn, "MATCH (i:Incident) RETURN count(i) AS n")[0]["n"] == 1
@@ -109,6 +114,10 @@ def test_a_hub_file_does_not_carry_a_lesson(tmp_path):
         assert _lesson_ids(conn, repo, root, ["real_target.rs"]) == [specific["id"]]
         # A file that only ever moved with the spec gets no lesson at all.
         assert _lesson_ids(conn, repo, root, ["hub_3.rs"]) == []
+        # A confirmed guard must not rescue it: whether a test exists says nothing about relevance.
+        confirm_guard(conn, repo, root, lesson_ref=hub["id"], test_ref="specific_test.rs", by="test")
+        assert _lesson_ids(conn, repo, root, ["real_target.rs"]) == [specific["id"]]
+        assert _lesson_ids(conn, repo, root, ["hub_3.rs"]) == []
         # Ablating the weighting is not a feature; saying so is: the raw evidence is still in the graph.
         raw = store.rows(conn, """
             MATCH (l:Lesson {id: $hub})-[:MENTIONS]->(g:File)<-[:TOUCHED]-(c:Commit {is_fix: true})-[:TOUCHED]->(f:File {path: 'real_target.rs'})
@@ -149,7 +158,7 @@ def test_the_mcp_server_answers_over_stdio():
     assert by_id[1]["result"]["serverInfo"]["name"] == "forewarn"
     assert "forewarn_before" in [tool["name"] for tool in by_id[2]["result"]["tools"]]
     text = by_id[3]["result"]["content"][0]["text"]
-    assert "L-5e0f7a686f" in text and "Baseline" not in text
+    assert re.search(r"L-[0-9a-f]{10}\. Do not round invoice totals twice", text) and "Text search alone" not in text
 
 
 def _fixture_store(tmp_path):

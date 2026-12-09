@@ -1,0 +1,8 @@
+[
+  {
+    "lesson": "L-f5a86f6c51",
+    "test": "relate/relate/tests/integration/order_by_top_k_bounds.rs",
+    "by": "forewarn build_relate_store",
+    "note": "Confirmed by reading the file: `an_unwind_feed_streams_into_the_window_whatever_the_input_count` asserts that an UNWIND feed is folded as it arrives, which is what the lesson requires. Rust integration tests are file-level in Forewarn, so the whole file is the guard."
+  }
+]

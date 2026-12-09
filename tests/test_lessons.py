@@ -37,3 +37,15 @@ def test_test_path_detection():
     assert is_test_path("src/foo.test.ts")
     assert is_test_path("src/__tests__/foo.js")
     assert not is_test_path("src/legacy.py")
+
+
+def test_a_title_stops_at_the_first_clause():
+    # Without a bold lead the first clause is the title; a path that follows is not part of it.
+    text = """# Notes
+
+## Pitfalls
+
+- The Python wheel bundles a library skill (`surfaces/relate-python/relate/SKILL.md`, library-skills.io format); a Python API change updates it in the same change.
+"""
+    [lesson] = parse_lessons(text, "AGENTS.md")
+    assert lesson.title == "The Python wheel bundles a library skill"

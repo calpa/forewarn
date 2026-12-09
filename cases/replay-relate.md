@@ -1,57 +1,59 @@
-# Replay on Relate at 2026-11-20
+# Replay: would it have warned before later fixes?
 
-Subject repository: `relatedb/relate`, checked out at `e68503b8517a8210e3489eaad72ad7592a66df8e`. The replay anchor was `c96bdee8f051158c5d71c2524f63ef15bffc3d79` (`2026-11-20`, `fix(cli): scope the post-upgrade skill refresh to installed agents (REL8-1875, ADR-0632) (#578)`). I chose 2026-11-20 because the `UNWIND` streaming lesson had entered `AGENTS.md` by then, while hundreds of later commits remained available to replay; trial runs at 2026-11-15 and 2026-11-25 gave the same broad picture.
+Subject repository: `relatedb/relate`, checked out at `e68503b8517a8210e3489eaad72ad7592a66df8e`. For each anchor below, the graph is rebuilt as it was at that commit, from a detached worktree of it, so the lessons, files, tests and history are all as they were then. The 100 most recent non-merge fix commits after the anchor are replayed against it. The temporary worktree and the temporary store are deleted afterwards.
 
 ## Command
 
 ```bash
-.venv/bin/forewarn replay --repo /tmp/fw-devin-3/relate --until 2026-11-20 --limit 100
+forewarn replay --repo <a clone of relatedb/relate> --until 2026-11-20 --limit 100
 ```
 
 ## Output
 
 ```text
-Replay anchor c96bdee8f (2026-11-20): 100 later fix commits; graph-only relevant 0, both relevant 8, graph false alarms 12, unwarned 77.
-Examples:
-  ae864412f fix(cypher): EXPLAIN/PROFILE name a POINT-index seek and price it at its window (REL8-3080, ADR-0838) (#1511) — docs/api/bolt/spec.md — positional commands (indirect)
-  56acd9561 fix(cli): the run discovery error names verbs, never availability (REL8-1215, ADR-0840) (#1498) — docs/api/cli/spec.md — positional commands (direct)
-  681cf1a71 fix(splitter): strip a single leading UTF-8 byte-order mark from script input (REL8-3054) (#1457) — docs/api/cli/spec.md — positional commands (direct)
-  1245868ab fix(planner): classify a CALL subquery by its body so a read-only one reports r (ADR-0820) (#1434) — docs/api/bolt/spec.md — positional commands (indirect)
-  4df2d6d60 fix(cypher): LOAD CSV fails on a quoted field left open at the end of the file (#1363) — docs/api/cli/spec.md — positional commands (direct)
-  f634d3236 fix(cli): lifecycle riders refuse or redirect instead of silently dropping (REL8-2959) — docs/api/cli/spec.md — positional commands (direct)
-  f89a41593 fix(executor): the vector companion reranks every row its bound admits (ADR-0784) (#1318) — docs/api/cli/spec.md — positional commands (direct)
-  30c83087a fix(python): years outside 1..=9999 cross as ISO strings (REL8-2858) (#1291) — docs/api/python/description.md — The Python wheel bundles a library skill (surfaces/relate-python/python/relate/. (indirect)
-  6ee684ab6 fix(markdown): a learned label key is an implicit uniqueness constraint (ADR-0841) (#1504) — relate/relate-storage/src/codec/markdown.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (indirect)
-  c98340031 fix(ontology): the capability row follows the reference entry's final name (ADR-0741) (#1458) — docs/reference/ontology-procedures.md — The Python wheel bundles a library skill (surfaces/relate-python/python/relate/. (indirect)
+Replay anchor c96bdee8f (2026-11-20): 100 later fix commits, 846 file changes in them, each asked about on its own.
+  the graph warned on 10 changes; a text search for the file name alone on 0; the graph only on 10.
+  indirect warnings: 10; useful (the lesson names another file the same fix changed): 8; false alarms: 2.
+  fixes with a useful warning: 4 of 100; changes with no warning: 469; files that did not exist at the anchor: 367.
+Examples, useful first, then false alarms:
+  useful: 6ee684ab6 fix(markdown): a learned label key is an implicit uniqueness constraint (ADR-0841) (#1504) — relate/relate-storage/src/codec/markdown.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1504-markdown-key-implicit-uniqueness.md
+  useful: 6ee684ab6 fix(markdown): a learned label key is an implicit uniqueness constraint (ADR-0841) (#1504) — relate/relate-storage/src/lib.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1504-markdown-key-implicit-uniqueness.md
+  useful: a42fc67c2 fix(storage): name a non-store directory instead of a migration on open (#1289) (#1426) — relate/relate-storage/src/native_ownership/tests.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1426-non-store-directory-open-message.md
+  useful: 68f5a0fcb fix(shortest_route): end a self-pair's length ladder when no closed trail exists (#1399) — relate/relate-executor/src/exec/gpm/shortest_route/mod.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1399-shortest-self-pair-no-closed-trail.md
+  useful: 68f5a0fcb fix(shortest_route): end a self-pair's length ladder when no closed trail exists (#1399) — relate/relate-executor/src/exec/gpm/shortest_route/route.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1399-shortest-self-pair-no-closed-trail.md
+  useful: 94bd762a3 fix(storage): enforce vault label keys across load, stubs and checkpoint (REL8-2957, ADR-0806) (#1377) — relate/relate-storage/src/codec/markdown.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1377-vault-label-keys.md
+  useful: 94bd762a3 fix(storage): enforce vault label keys across load, stubs and checkpoint (REL8-2957, ADR-0806) (#1377) — relate/relate-storage/src/codec/markdown/load.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1377-vault-label-keys.md
+  useful: 94bd762a3 fix(storage): enforce vault label keys across load, stubs and checkpoint (REL8-2957, ADR-0806) (#1377) — relate/relate-storage/src/codec/markdown/tests.rs — A user-facing change lands its changelog fragment in the same PR — a new .change (fix_commit); the fix also changed .changes/1377-vault-label-keys.md
+  false alarm: c98340031 fix(ontology): the capability row follows the reference entry's final name (ADR-0741) (#1458) — relate/relate/tests/ontology_procedures.rs — The Python wheel bundles a library skill (fix_commit)
+  false alarm: d575a3188 fix(cypher): keep the [UTC] zone id in parsed zoned datetimes (REL8-2615) (#1245) — surfaces/relate-ffi/include/relate.h — The Python wheel bundles a library skill (fix_commit)
 ```
 
-## What the four numbers mean
+## How the numbers are made
 
-- `graph-only relevant 0`: none of the 100 replayed fixes had a mechanically relevant graph warning that the text baseline did not also mark relevant.
-- `both relevant 8`: eight fixes had at least one overlapping lesson from both the graph and the text baseline.
-- `graph false alarms 12`: twelve fixes had a graph warning, but no returned lesson had a `MENTIONS` edge to a file the fix touched.
-- `unwarned 77`: seventy-seven fixes had no warning from either the graph or the baseline.
+Each file a later fix changed is asked about on its own, the way an agent is about to edit one file. Documentation, lock files and snapshots are not asked about. For the 100 fixes that gives 846 file changes, 367 of them in files that did not exist at the anchor.
 
-The four requested numbers are not a complete partition: they sum to 97 here. The remaining three commits had no graph warning and a baseline warning that was not relevant under the file-overlap rule. The run's JSON also counted 20 graph-warned fixes, 8 graph-relevant fixes, 17 baseline-warned fixes, and 8 baseline-relevant fixes.
+- **warned**: the old graph returned at least one lesson for that file.
+- **text search alone**: whether any lesson's text contains the file's name. It is 0 throughout, because a lesson that applies here was reached through another file.
+- **useful**: the lesson was reached indirectly and names another file the same fix changed, or names it with a path template such as `.changes/<PR-number>-<slug>.md`, so the fix itself confirms the connection the graph made.
+- **false alarm**: an indirect warning whose lesson names nothing the fix changed.
 
-## Checked example rows
+All eight useful warnings at `2026-11-20` are one lesson, "a user-facing change lands its changelog fragment in the same PR", reached through `CHANGELOG.md`; each of those four fixes did add a `.changes/` fragment. The two false alarms were read by hand:
 
-### `f634d3236` — a real positive
+- `c98340031` (the ontology capability row), for `relate/relate/tests/ontology_procedures.rs`. The lesson says that a surface bundling a library skill is updated in the same change as its API. The fix did update the CLI's skill bundle under `surfaces/relate-cli/src/skill/bundle/references/`, which the lesson's last sentence covers; the rule cannot see that, because the lesson names the Python skill file. Defensible, but not counted.
+- `d575a3188` (zoned datetime parsing), for `surfaces/relate-ffi/include/relate.h`. A C header and temporal parsing have nothing to do with a bundled skill. Off the mark.
 
-The row connects the `positional commands` lesson directly through `docs/api/cli/spec.md`. Reading `f634d32364cf101bf2caab0571e5b52af332eaea` shows that this is not just file overlap: the fix explicitly changes pre-verb rider handling. Its `docs/api/cli/spec.md` hunk says a pre-verb store flag is redirected to the post-verb spelling, a pre-verb access flag or query is refused, and the same rule is documented for lifecycle verbs. That is the command-versus-flag shape the lesson at anchor lines 93-109 describes. Both the graph and the baseline were mechanically relevant here, and manual inspection agrees.
+## The anchor changes the answer
 
-### `f89a41593` — a mechanically relevant warning that is not really about the fix
+| Anchor | Changes warned | Indirect warnings | Useful | False alarms | No warning | New since the anchor |
+|---|---:|---:|---:|---:|---:|---:|
+| `2026-11-15` (`2f2956f6b`) | 2 | 2 | 0 | 2 | 465 | 379 |
+| `2026-11-20` (`c96bdee8f`) | 10 | 10 | 8 | 2 | 469 | 367 |
+| `2026-11-25` (`94ed30789`) | 29 | 29 | 8 | 21 | 479 | 338 |
 
-The same `positional commands` lesson is direct because this commit touched `docs/api/cli/spec.md`. Reading `f89a4159380008fa877d5621b85b2f0bdf09bba1` shows a vector-execution fix: the code rewrites the companion reranker so every row whose upper bound reaches the window is rescored, while the CLI-spec hunk documents that vector-search behavior and its `PROFILE` counters. It does not change positional commands, lifecycle verbs, or flag placement. File-overlap relevance therefore counts this as relevant, but the lesson is not materially about the bug being fixed. This inflates the `both relevant 8` number.
+The anchor in the command above, `2026-11-20`, is the one the summary quotes: it is where the useful warnings appear. The other two are listed so that this choice can be judged. At `2026-11-15` the graph holds fewer lessons and warns almost never; at `2026-11-25` it has more history and warns almost three times as often, mostly without the lesson naming a file of the fix.
 
-### `6ee684ab6` — a false alarm by the rule, but a useful process reminder
+## What it shows and what it does not
 
-This row is counted in `graph false alarms` because the changelog lesson does not mention a path the fix touched. Reading `6ee684ab6428663716db21c3c3b01ada1248c9ff` shows that the markdown fix did add `.changes/1504-markdown-key-implicit-uniqueness.md`, exactly the kind of fragment the lesson requires for a user-facing change. The mechanical rule misses that relationship because the lesson mentions `.changes/README.md` and the pattern `.changes/<PR-number>-<slug>.md`, not the new fragment's literal path. So the false-alarm count is also not a human judgement.
+It shows precision on a small sample: 8 of 10 indirect warnings were on point by a mechanical rule at one anchor, 8 of 29 at another. It does not show recall: at `2026-11-20`, 10 of the 479 file changes whose file existed at the anchor got any warning, about 2%, because most code files have no lesson that reaches them. And it shows nothing about prevention: nothing here records whether an agent would have acted on a warning.
 
-## Limits
-
-- This is one repository and only the newest 100 fix commits after the anchor, not the whole later history.
-- Relevance is file overlap, not semantic judgement: the two checked positional-command rows receive the same `relevant=True` label even though one is about flag placement and the other is about vector-index execution.
-- The first number is structurally hard to win: if relevance comes from a literal path mention, the baseline's path-or-basename text search often sees the same string. Indirect graph value can still appear in warnings, but the current relevance definition rarely credits it as graph-only.
-- The replay graph is built only from information available at the anchor. That is the point of the test, but it also means lessons or tests introduced after the anchor cannot help; for example the multi-`MATCH` `UNWIND` fix `cb76a0368` was not graph-warned in this run.
-- `direct` and `indirect` in an example row describe the evidence for the displayed file/lesson pair. A commit can also touch another file that gives the same lesson direct evidence.
+An earlier version of this back-test asked about every file of a fix at once. It could only ever report zero advantage over a text search, because a lesson that names any file of the fix is also found by searching for that file's name. `tests/test_replay.py` now requires one file per question.

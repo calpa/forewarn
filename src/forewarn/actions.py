@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from .ids import file_id, incident_id, lesson_id, norm_path, test_id
-from .lessons import test_framework
+from .ids import file_id, incident_id, lesson_id, test_id
 from .query import normalize_input_path
 from .store import rows
 
@@ -103,6 +104,13 @@ def record_incident(
                 {"id": fid, "repo": repo, "path": path, "exists": exists},
             )
             conn.execute("MATCH (i:Incident {id: $iid}), (f:File {id: $fid}) MERGE (i)-[:TOUCHED]->(f)", {"iid": iid, "fid": fid})
+            if lesson_ref == "new":
+                # A lesson recorded from an incident is about the files of that incident: say so,
+                # or `before` would never find it for those files.
+                conn.execute(
+                    "MATCH (l:Lesson {id: $lid}), (f:File {id: $fid}) MERGE (l)-[m:MENTIONS {via: 'recorded'}]->(f)",
+                    {"lid": lid, "fid": fid},
+                )
         return {"incident_id": iid, "lesson_id": lid, "files": paths, "recorded_at": recorded_at}
 
     return _atomic(conn, operation)
@@ -169,3 +177,108 @@ def confirm_guard(
         return {"lesson_id": lesson["id"], "test_id": tid, "status": "confirmed", "verified_at": verified_at}
 
     return _atomic(conn, operation)
+
+
+# Runs the plain `test_*` functions of one file in a fresh interpreter. pytest is used only for
+# its assertion rewriting when it is installed, so a failure says what the values were.
+_PLAIN_TEST_RUNNER = """
+import importlib.util, pathlib, sys
+target = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(target.parent))
+try:
+    import pytest
+    pytest.register_assert_rewrite(target.stem)
+except ImportError:
+    pass
+spec = importlib.util.find_spec(target.stem)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+only = sys.argv[2]
+for name in sorted(n for n in vars(module) if n.startswith("test_")):
+    if only and name != only:
+        continue
+    try:
+        getattr(module, name)()
+        print("passed\t" + name)
+    except AssertionError as error:
+        print("failed\t" + name + "\t" + (" ".join(str(error).split()) or "assertion failed"))
+    except Exception as error:
+        print("error\t" + name + "\t" + type(error).__name__ + ": " + " ".join(str(error).split()))
+"""
+
+
+def run_test_file(repo_root: str | Path, test_path: str, test_name: str | None = None) -> list[dict]:
+    """Run the plain `test_*` functions of one test file; nothing in the repository is modified.
+
+    Only tests that take no arguments run this way. One test function can be named; otherwise
+    every `test_*` function in the file runs.
+    """
+    root = Path(repo_root)
+    target = root / test_path
+    label = test_name or "*"
+    if not target.is_file():
+        return [{"test_name": label, "status": "missing", "detail": f"{test_path} does not exist"}]
+    proc = subprocess.run(
+        [sys.executable, "-c", _PLAIN_TEST_RUNNER, str(target), test_name or ""],
+        cwd=root, capture_output=True, text=True,
+    )
+    results = []
+    for line in proc.stdout.splitlines():
+        status, _, rest = line.partition("\t")
+        name, _, detail = rest.partition("\t")
+        results.append({"test_name": name, "status": status, "detail": detail})
+    if not results:
+        detail = " ".join((proc.stderr.strip() or proc.stdout.strip()).split())[-200:]
+        results.append({"test_name": label, "status": "error", "detail": detail or f"exit code {proc.returncode}"})
+    if test_name and not any(item["test_name"] == test_name for item in results):
+        results.append({"test_name": test_name, "status": "missing", "detail": f"no test function called {test_name} in {test_path}"})
+    return results
+
+
+def check_lesson(conn, repo: str, repo_root: str | Path, lesson_ref: str) -> dict:
+    """Run the tests recorded as guards of a lesson, confirmed guards first."""
+    lesson = find_lesson(conn, repo, lesson_ref)
+    if not lesson:
+        raise ValueError(f"Lesson not found: {lesson_ref}")
+    guards = rows(
+        conn,
+        """
+        MATCH (t:Test)-[g:GUARDS]->(l:Lesson {id: $lid})
+        RETURN t.path AS path, t.name AS name, t.exists AS exists, g.status AS status
+        ORDER BY (g.status <> 'confirmed'), t.path, t.name
+        """,
+        {"lid": lesson["id"]},
+    )
+    results: list[dict] = []
+    seen: set[tuple[str, str | None]] = set()
+    # When a whole file is a guard, its functions are covered by that run.
+    whole_files = {guard["path"] for guard in guards if PurePosixPath(guard["path"]).name == guard["name"]}
+    for guard in guards:
+        # A node named after the file itself stands for every test function in that file.
+        file_level = PurePosixPath(guard["path"]).name == guard["name"]
+        name = None if file_level else guard["name"]
+        if (guard["path"], name) in seen or (not file_level and guard["path"] in whole_files):
+            continue
+        seen.add((guard["path"], name))
+        common = {"path": guard["path"], "guard": guard["status"]}
+        if not guard["exists"]:
+            results.append({**common, "test_name": guard["name"], "status": "missing", "detail": "the test file no longer exists"})
+            continue
+        results.extend({**common, **item} for item in run_test_file(repo_root, guard["path"], name))
+    failed = sum(item["status"] != "passed" for item in results)
+    return {"lesson_id": lesson["id"], "title": lesson["title"], "results": results, "failed": failed}
+
+
+def format_check(checked: dict) -> str:
+    lines = [f"{checked['lesson_id']}. {checked['title']}"]
+    if not checked["results"]:
+        lines.append("  no test is recorded as a guard of this lesson")
+    for item in checked["results"]:
+        test = item["test_name"]
+        where = f"{item['path']}::{test}" if test != "*" else item["path"]
+        note = f": {item['detail']}" if item["status"] != "passed" else ""
+        lines.append(f"  {where} — {item['status']}{note}")
+    if checked["results"]:
+        passed = sum(item["status"] == "passed" for item in checked["results"])
+        lines.append(f"  {passed} of {len(checked['results'])} guarding test(s) passed")
+    return "\n".join(lines)

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .actions import confirm_guard, record_incident
+from .actions import check_lesson, confirm_guard, format_check, record_incident
 from .gitutil import ensure_repo, remote_url
 from .ids import repo_id
 from .replay import format_replay, replay_repo
@@ -61,6 +61,12 @@ def _add_repo_store(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--store", help="Relate store file (default <repo>/forewarn.rl)")
 
 
+def _store_identity(conn, repo: str) -> dict:
+    """Which commit of the repository the store was built from, and when."""
+    found = rows(conn, "MATCH (r:Repo {id: $repo}) RETURN r.head_sha AS head_sha, r.ingested_at AS ingested_at", {"repo": repo})
+    return found[0] if found else {}
+
+
 def _single_repo(conn) -> str:
     found = rows(conn, "MATCH (r:Repo) RETURN r.id AS id LIMIT 1")
     if not found:
@@ -93,6 +99,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--summary", required=True)
     p.add_argument("--title", help="title for --lesson new")
     p.add_argument("--text", help="text for --lesson new")
+    p.add_argument("--files", nargs="*", default=[], help="files the incident is about")
+
+    p = sub.add_parser("check", help="run the tests recorded as guards of a lesson")
+    _add_repo_store(p)
+    p.add_argument("--lesson", required=True, help="lesson id or a unique prefix")
+    p.add_argument("--json", action="store_true", help="print JSON")
 
     p = sub.add_parser("guard", help="mark a test as the confirmed guard of a lesson")
     _add_repo_store(p)
@@ -166,7 +178,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"installed forewarn skill to {target}")
         return 0
 
-    from .query import audit_data, baseline_matches, find_lessons, format_audit, format_before
+    from .query import audit_data, baseline_matches, before, format_audit, format_report
 
     root = _context_root(args.repo)
 
@@ -214,18 +226,25 @@ def run(args: argparse.Namespace) -> int:
             unknown = sorted(set(ablate) - {"co_changed", "fix_commit", "direct"})
             if unknown:
                 raise SystemExit(f"unknown --ablate {', '.join(unknown)}; use co_changed, fix_commit, direct")
-            lessons = find_lessons(conn, repo, root, args.files, limit=args.limit, ablate=ablate)
+            report = before(conn, repo, root, args.files, limit=args.limit, ablate=ablate)
             baseline = baseline_matches(conn, repo, args.files, root) if args.baseline else None
             if args.json:
-                print(json.dumps({"lessons": lessons, "baseline": baseline}, indent=2, ensure_ascii=False))
+                print(json.dumps({**report, "baseline": baseline, "store": _store_identity(conn, repo)}, indent=2, ensure_ascii=False))
             else:
-                print(format_before(lessons, baseline))
+                print(format_report(report, baseline))
         elif args.command == "record":
             incident = record_incident(conn, repo, root, lesson_ref=args.lesson, summary=args.summary,
-                                       title=args.title, text=args.text)
+                                       files=args.files, title=args.title, text=args.text)
             print(f"incident: {incident['incident_id']}")
             print(f"lesson: {incident['lesson_id']}")
             print(f"files: {', '.join(incident['files']) or '-'}")
+        elif args.command == "check":
+            checked = check_lesson(conn, repo, root, lesson_ref=args.lesson)
+            if args.json:
+                print(json.dumps(checked, indent=2, ensure_ascii=False))
+            else:
+                print(format_check(checked))
+            return 1 if checked["failed"] else 0
         elif args.command == "guard":
             guard = confirm_guard(conn, repo, root, lesson_ref=args.lesson, test_ref=args.test, note=args.note, by=args.by)
             print(f"{guard['test_id']} -> {guard['lesson_id']} status={guard['status']} verified_at={guard['verified_at']}")

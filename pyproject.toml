@@ -1,6 +1,6 @@
 [project]
 name = "forewarn"
-version = "0.1.0"
+version = "0.2.0"
 description = "Before your agent edits, recover the lessons and regression tests connected to its changes."
 readme = "README.md"
 requires-python = ">=3.10"

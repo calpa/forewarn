@@ -1,8 +1,10 @@
 """A small, time-fixed example repository so the demo needs no external service.
 
-The fixture is deliberately tiny and honest: three commits with fixed authors and dates,
-one explicit lesson, two tests, one fix commit. Everything Forewarn shows in its demo and
-tests comes from here, so the graph built from it is identical on every machine.
+The fixture is deliberately tiny and honest: three commits with fixed authors and dates, one
+explicit lesson, one fix that ships its regression test. The test added by the fix fails on the
+code before the fix and passes after it, which the demo shows by putting the bug back.
+Everything Forewarn shows in its demo and tests comes from here, so the graph built from it is
+identical on every machine.
 """
 
 from __future__ import annotations
@@ -55,22 +57,30 @@ API_V2 = (
     '    return {"total_cents": total, "display": format_invoice(total)}\n'
 )
 
-TEST_LEGACY = (
-    "from legacy import format_invoice, invoice_total_cents\n"
-    "\n\n"
-    "def test_invoice_total_cents():\n"
-    "    assert invoice_total_cents([(0.10, 3)]) == 30\n"
+# The test file before the fix: it passed on the buggy code, so it never caught the drift.
+TEST_LEGACY_BEFORE = (
+    "from legacy import format_invoice\n"
     "\n\n"
     "def test_format_invoice():\n"
     '    assert format_invoice(1234) == "$12.34"\n'
 )
 
+# 0.035 times 4: the old code rounds 14.0 to 14, the rule below rounds 3.5 cents once to 4, times 4 is 16.
+TEST_LEGACY = (
+    TEST_LEGACY_BEFORE.replace("from legacy import format_invoice\n", "from legacy import format_invoice, invoice_total_cents\n")
+    + "\n\n"
+    "def test_invoice_total_cents():\n"
+    "    # Each unit price is rounded to whole cents once, then multiplied by the quantity.\n"
+    "    assert invoice_total_cents([(0.035, 4)]) == 16, \"a unit price is rounded once, before it is multiplied\"\n"
+)
+
 AGENTS = (
     "# Agent notes\n\n## Pitfalls\n\n"
     "- **Do not round invoice totals twice.** `legacy.py` keeps money in integer cents until "
-    "the presentation boundary; intermediate rounding used to drift by a cent when quantities "
-    "were multiplied. Keep calculations in cents, and use `tests/test_legacy.py` as the "
-    "regression guard whenever invoice formatting or total calculation changes.\n"
+    "the presentation boundary: each unit price is rounded to whole cents once, then multiplied "
+    "by the quantity. Intermediate rounding used to drift by a cent when quantities were "
+    "multiplied. Keep calculations in cents, and use `tests/test_legacy.py` as the regression "
+    "guard whenever invoice formatting or total calculation changes.\n"
 )
 
 
@@ -114,10 +124,11 @@ def make_fixture(root: Path | str) -> Path:
     _write(root, "README.md", README)
     _write(root, "legacy.py", LEGACY_V1)
     _write(root, "api.py", API_V1)
-    _write(root, "tests/test_legacy.py", TEST_LEGACY)
+    _write(root, "tests/test_legacy.py", TEST_LEGACY_BEFORE)
     _commit(root, "initial invoice service", "2026-01-01T09:00:00+00:00")
     _write(root, "legacy.py", LEGACY_V2)
     _write(root, "api.py", API_V2)
+    _write(root, "tests/test_legacy.py", TEST_LEGACY)
     _commit(root, "fix: keep invoice rounding in cents", "2026-01-08T09:00:00+00:00")
     _write(root, "AGENTS.md", AGENTS)
     _commit(root, "docs: record invoice rounding lesson", "2026-01-09T09:00:00+00:00")
@@ -126,9 +137,9 @@ def make_fixture(root: Path | str) -> Path:
 
 def run_demo(store_path: Path | str, fixture_dir: Path | str | None = None) -> Path:
     """Run the whole loop on the fixture and print what a judge can reproduce."""
-    from .actions import confirm_guard, record_incident
+    from .actions import check_lesson, confirm_guard, format_check, record_incident
     from .ingest import ingest_repo
-    from .query import audit_data, baseline_matches, find_lessons, format_audit, format_before
+    from .query import audit_data, baseline_matches, before, format_audit, format_report
     from .store import close_store, open_store
 
     store_path = Path(store_path)
@@ -153,31 +164,45 @@ def run_demo(store_path: Path | str, fixture_dir: Path | str | None = None) -> P
         print(f"   store={store_path}")
 
         print("\n2. before editing api.py")
-        entries = find_lessons(conn, summary.repo, root, ["api.py"], limit=5)
-        print(format_before(entries, baseline_matches(conn, summary.repo, ["api.py"], root)))
+        report = before(conn, summary.repo, root, ["api.py"], limit=5)
+        print(indent(format_report(report, baseline_matches(conn, summary.repo, ["api.py"], root))))
+        lesson_id = report["lessons"][0]["lesson_id"]
 
         print("\n3. record")
         incident = record_incident(
             conn, summary.repo, root,
-            lesson_ref=entries[0]["lesson_id"],
+            lesson_ref=lesson_id,
             summary="Demo incident: an API invoice response drifted by one cent after intermediate rounding.",
             files=["api.py"],
         )
         print(f"   incident={incident['incident_id']} lesson={incident['lesson_id']}")
 
         print("\n4. guard")
-        guard = confirm_guard(conn, summary.repo, root, lesson_ref=entries[0]["lesson_id"],
+        guard = confirm_guard(conn, summary.repo, root, lesson_ref=lesson_id,
                               test_ref="tests/test_legacy.py", by="forewarn demo")
         print(f"   {guard['test_id']} -> {guard['lesson_id']} status={guard['status']}")
 
-        print("\n5. audit")
-        print(format_audit(audit_data(conn, summary.repo)))
+        print("\n5. check: does the guard catch the bug? Put the old rounding back and run the tests")
+        _write(root, "legacy.py", LEGACY_V1)
+        try:
+            print(indent(format_check(check_lesson(conn, summary.repo, root, lesson_id))))
+        finally:
+            _write(root, "legacy.py", LEGACY_V2)
+        print("   with the fix in place:")
+        print(indent(format_check(check_lesson(conn, summary.repo, root, lesson_id))))
+
+        print("\n6. audit")
+        print(indent(format_audit(audit_data(conn, summary.repo))))
     finally:
         close_store(conn)
     print(f"\nPersistent Relate store: {store_path}")
     if temp is not None:
         shutil.rmtree(temp, ignore_errors=True)
     return store_path
+
+
+def indent(text: str) -> str:
+    return "\n".join(f"   {line}" if line else line for line in text.splitlines())
 
 
 if __name__ == "__main__":
