@@ -6,8 +6,8 @@ import json
 import subprocess
 import sys
 
-from forewarn.actions import check_lesson, confirm_guard
-from forewarn.fixture import LEGACY_V1, LEGACY_V2, _write, make_fixture
+from forewarn.actions import check_lesson, confirm_guard, record_incident
+from forewarn.fixture import LEGACY_V1, LEGACY_V2, _commit, _write, make_fixture
 from forewarn.ingest import ingest_repo
 from forewarn.query import audit_data, before, format_audit, format_report
 from forewarn.store import close_store, open_store, rows
@@ -183,3 +183,61 @@ def test_a_guard_that_needs_a_fixture_is_not_run_without_pytest(tmp_path, monkey
 
     assert [(item["status"], item["test_name"]) for item in results] == [("skipped", "test_needs_a_directory")]
     assert "pytest is not installed" in results[0]["detail"]
+
+
+def _guarded_lesson_with_an_incident(tmp_path):
+    """The fixture with one confirmed guard and one incident on its only lesson; the store is closed on return."""
+    root, store, repo = _ingested(tmp_path)
+    conn = open_store(store)
+    try:
+        lesson_id = before(conn, repo, root, ["api.py"])["lessons"][0]["lesson_id"]
+        confirm_guard(conn, repo, root, lesson_ref=lesson_id, test_ref="tests/test_legacy.py::test_invoice_total_cents", by="test")
+        record_incident(conn, repo, root, lesson_ref=lesson_id, summary="the total was off by a cent", files=["api.py"])
+    finally:
+        close_store(conn)
+    return root, store, repo, lesson_id
+
+
+def _change_the_lesson_document(root, old: str, new: str) -> None:
+    _write(root, "AGENTS.md", (root / "AGENTS.md").read_text(encoding="utf-8").replace(old, new))
+    _commit(root, "docs: change a lesson", "2026-02-01T09:00:00+00:00")
+
+
+def test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents(tmp_path):
+    root, store, repo, lesson_id = _guarded_lesson_with_an_incident(tmp_path)
+
+    # The same lesson in other words: the title is unchanged, so the id changes and the history follows it.
+    _change_the_lesson_document(root, "Keep calculations in cents", "Always keep calculations in cents")
+    conn = open_store(store)
+    try:
+        ingest_repo(conn, root, history=300, store_path=store)
+        new_id = before(conn, repo, root, ["api.py"])["lessons"][0]["lesson_id"]
+        assert new_id != lesson_id
+        assert rows(conn, "MATCH (l:Lesson) RETURN count(l) AS n")[0]["n"] == 1
+        confirmed = rows(
+            conn,
+            "MATCH (t:Test)-[g:GUARDS {status: 'confirmed'}]->(l:Lesson {id: $id}) RETURN g.verified_by AS by, g.how AS how",
+            {"id": new_id},
+        )
+        assert [(row["by"], row["how"]) for row in confirmed] == [("test", "named")]
+        assert rows(conn, "MATCH (i:Incident)-[:HIT]->(l:Lesson {id: $id}) RETURN count(i) AS n", {"id": new_id})[0]["n"] == 1
+    finally:
+        close_store(conn)
+
+
+def test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so(tmp_path):
+    root, store, repo, lesson_id = _guarded_lesson_with_an_incident(tmp_path)
+
+    # A new title is a new lesson: nothing is carried over, and the audit reports it as unguarded.
+    _change_the_lesson_document(root, "Do not round invoice totals twice.", "Never round invoice totals twice.")
+    conn = open_store(store)
+    try:
+        ingest_repo(conn, root, history=300, store_path=store)
+        new_id = before(conn, repo, root, ["api.py"])["lessons"][0]["lesson_id"]
+        assert new_id != lesson_id
+        assert rows(conn, "MATCH (l:Lesson) RETURN count(l) AS n")[0]["n"] == 1
+        assert rows(conn, "MATCH (t:Test)-[g:GUARDS {status: 'confirmed'}]->(l:Lesson) RETURN count(g) AS n")[0]["n"] == 0
+        assert rows(conn, "MATCH (i:Incident)-[:HIT]->(l:Lesson) RETURN count(i) AS n")[0]["n"] == 0
+        assert any(row.get("lesson_id") == new_id for row in audit_data(conn, repo)["unguarded"])
+    finally:
+        close_store(conn)

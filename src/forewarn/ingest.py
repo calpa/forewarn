@@ -254,6 +254,51 @@ def _unwind_props(rows_: list[dict], label: str, key: str = "id") -> str:
     return f"UNWIND $rows AS row MERGE (n:{label} {{{key}: row.id}}) SET n += row.props"
 
 
+def _carry_over_history(conn, repo: str, old_ids: list[str], existing_ids: set[str]) -> None:
+    """A lesson whose wording changed has a new id, because ids hash the text. When its title and its source
+    are unchanged it is the same lesson: the confirmed guards and the incidents recorded against it move to
+    the new node. A lesson whose title changed, or that was removed, takes them with it; the audit then
+    reports the new lesson as unguarded."""
+    new_lessons = rows(
+        conn,
+        "MATCH (l:Lesson {repo: $repo}) WHERE NOT l.id IN $ids RETURN l.id AS id, l.title AS title, l.source AS source",
+        {"repo": repo, "ids": sorted(existing_ids)},
+    )
+    by_key = {(row["title"], row["source"]): row["id"] for row in new_lessons}
+    for old_id in old_ids:
+        old = rows(conn, "MATCH (l:Lesson {id: $id}) RETURN l.title AS title, l.source AS source", {"id": old_id})
+        if not old:
+            continue
+        new_id = by_key.get((old[0]["title"], old[0]["source"]))
+        if not new_id:
+            continue
+        guards = rows(
+            conn,
+            """
+            MATCH (t:Test)-[g:GUARDS]->(l:Lesson {id: $id})
+            RETURN t.id AS test_id, g.status AS status, g.how AS how, g.verified_at AS verified_at,
+                   g.verified_by AS verified_by, g.note AS note
+            """,
+            {"id": old_id},
+        )
+        for guard in guards:
+            conn.execute(
+                """
+                MATCH (t:Test {id: $test_id}), (n:Lesson {id: $new_id})
+                MERGE (t)-[g:GUARDS]->(n)
+                SET g.status = $status, g.how = $how, g.verified_at = $verified_at, g.verified_by = $verified_by,
+                    g.note = $note
+                """,
+                {**guard, "new_id": new_id},
+            )
+        incidents = rows(conn, "MATCH (i:Incident)-[:HIT]->(l:Lesson {id: $id}) RETURN i.id AS id", {"id": old_id})
+        if incidents:
+            conn.execute(
+                "UNWIND $ids AS iid MATCH (i:Incident {id: iid}), (n:Lesson {id: $new_id}) MERGE (i)-[:HIT]->(n)",
+                {"ids": [row["id"] for row in incidents], "new_id": new_id},
+            )
+
+
 def write_model(conn, model: dict) -> None:
     """Upsert the full model. Rebuild the history window and candidate guards; preserve confirmed guards and incidents."""
     repo = model["repo"]
@@ -295,12 +340,14 @@ def write_model(conn, model: dict) -> None:
         current_lesson_ids = {row["id"] for row in model["lessons"]}
         kept_stale: list[dict] = []
         obsolete = [row["id"] for row in existing_lessons if row["id"] not in current_lesson_ids]
-        if obsolete:
-            conn.execute("UNWIND $ids AS id MATCH (l:Lesson {id: id}) DETACH DELETE l", {"ids": obsolete})
 
         lesson_rows = [{"id": row["id"], "props": row} for row in model["lessons"]]
         if lesson_rows:
             conn.execute(_unwind_props(lesson_rows, "Lesson"), {"rows": lesson_rows})
+            # 先把舊節點的守衛跟事件接到同一則教訓的新節點，再刪舊的
+            if obsolete:
+                _carry_over_history(conn, repo, obsolete, {row["id"] for row in existing_lessons})
+                conn.execute("UNWIND $ids AS id MATCH (l:Lesson {id: id}) DETACH DELETE l", {"ids": obsolete})
             # A lesson whose text is unchanged (its id hashes the text) still names a file that
             # has since been deleted. That mention is kept, pointing at the missing file, so the
             # audit can report the stale path instead of silently calling the lesson clean.
