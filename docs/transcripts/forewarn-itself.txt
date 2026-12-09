@@ -75,6 +75,17 @@ L-434cdb5a86. Keep store opens short and explicit.
   tests/test_dogfood.py::test_only_one_writer_holds_a_store — passed
   tests/test_dogfood.py::test_user_paths_are_relative_to_the_repo_root — passed
   8 of 8 guarding test(s) passed
+L-53597d53b9. A guarding test that needs a fixture runs through pytest.
+  tests/test_commands.py::test_a_guard_that_needs_a_fixture_is_not_run_without_pytest — passed
+  tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
+  tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
+  tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
+  tests/test_commands.py::test_check_keeps_the_whole_failure_on_an_80_column_terminal — passed
+  tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
+  tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
+  tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
+  tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
+  9 of 9 guarding test(s) passed
 L-5687cabb23. A back-test asks about one file at a time.
   tests/test_replay.py::test_replay_asks_about_one_file_at_a_time — passed
   tests/test_replay.py::test_replay_counts_and_an_indirect_example — passed
@@ -85,11 +96,12 @@ L-5c3c741a70. A lesson that is reworded keeps its guards and incidents.
   tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
   tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
   tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
+  tests/test_commands.py::test_check_keeps_the_whole_failure_on_an_80_column_terminal — passed
   tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
   tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
   tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
   tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
-  8 of 8 guarding test(s) passed
+  9 of 9 guarding test(s) passed
 L-761d10e111. A title stops at the first clause.
   tests/test_lessons.py::test_a_title_stops_at_the_first_clause — passed
   tests/test_lessons.py::test_extract_mentions_exact_suffix_basename_and_symbols — passed
@@ -121,16 +133,6 @@ L-a62015d46a. Preserve confirmed guards across re-ingest.
   tests/test_end_to_end.py::test_fixture_ingest_before_record_guard_audit — passed
   tests/test_end_to_end.py::test_ingest_git_repo_without_commits — passed
   3 of 3 guarding test(s) passed
-L-ac7b6fb598. A guarding test that needs a fixture runs through pytest.
-  tests/test_commands.py::test_a_guard_that_needs_a_fixture_is_not_run_without_pytest — passed
-  tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
-  tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
-  tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
-  tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
-  tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
-  tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
-  tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
-  8 of 8 guarding test(s) passed
 L-ba4b5105c2. Pick the strongest connection, then count its commits.
   tests/test_ranking.py::test_a_confirmed_guard_does_not_lift_a_hub_lesson_over_the_floor — passed
   tests/test_ranking.py::test_a_direct_mention_ranks_first_and_guards_do_not_add_to_the_score — passed
@@ -152,21 +154,23 @@ L-d434b6b5ed. A lesson keeps its mention of a file that was deleted.
   tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
   tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
   tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
+  tests/test_commands.py::test_check_keeps_the_whole_failure_on_an_80_column_terminal — passed
   tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
   tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
   tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
   tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
-  8 of 8 guarding test(s) passed
+  9 of 9 guarding test(s) passed
 L-df187e5d11. `record` on the command line takes `--files`, and a new lesson is connected to t
   tests/test_commands.py::test_a_guard_that_needs_a_fixture_is_not_run_without_pytest — passed
   tests/test_commands.py::test_audit_names_a_deleted_file_and_a_deleted_guard — passed
   tests/test_commands.py::test_before_says_which_files_it_does_not_know_and_what_it_left_out — passed
   tests/test_commands.py::test_check_fails_on_the_old_code_and_passes_on_the_fix — passed
+  tests/test_commands.py::test_check_keeps_the_whole_failure_on_an_80_column_terminal — passed
   tests/test_commands.py::test_check_runs_a_guard_that_needs_a_fixture_through_pytest — passed
   tests/test_commands.py::test_editing_a_lesson_keeps_its_confirmed_guard_and_incidents — passed
   tests/test_commands.py::test_record_from_the_command_line_connects_the_files — passed
   tests/test_commands.py::test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so — passed
-  8 of 8 guarding test(s) passed
+  9 of 9 guarding test(s) passed
 L-e860c71bba. Read Git with NUL-terminated records.
   tests/test_gitutil.py::test_file_names_keep_their_characters — passed
   tests/test_gitutil.py::test_merge_commits_are_left_out_of_the_history — passed
@@ -174,7 +178,7 @@ L-e860c71bba. Read Git with NUL-terminated records.
 lessons with a confirmed guard: 19; with a failing guard: 0
 
 $ forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
-Connected lessons: 5 of 19 (4 more not shown because of the limit; 10 below the evidence floor of 0.2)
+Connected lessons: 5 of 19 (10 more not shown because of the limit; 4 below the evidence floor of 0.2)
   L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
      evidence: direct, 1.00 · curated · AGENTS.md:19-19
      lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in

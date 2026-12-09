@@ -109,14 +109,14 @@ forewarn audit --repo /path/to/repo
 
 ## Forewarn on itself
 
-Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (124 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (128 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
 
 ```bash
 forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
 ```
 
 ```text
-Connected lessons: 5 of 19 (4 more not shown because of the limit; 10 below the evidence floor of 0.2)
+Connected lessons: 5 of 19 (10 more not shown because of the limit; 4 below the evidence floor of 0.2)
   L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
      evidence: direct, 1.00 · curated · AGENTS.md:19-19
      lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in

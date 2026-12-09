@@ -53,7 +53,7 @@ conn.close()
 PY
 ```
 
-Five rows come back, and one of the `also_changed` files is `relate/relate-executor/src/exec/match_chain.rs`: the file from screen 2, reached without ever being named by the lesson. A drawn version of the same path is in the Remotion composition `Forewarn` in `calpa/motion-lab` (`miku/src/forewarn/`), scene "Why this lesson, for this file".
+Five rows come back, and one of the `also_changed` files is `relate/relate-executor/src/exec/match_chain.rs`: the file from screen 2, reached without ever being named by the lesson. A drawn version of the same path is in the demo video, scene "Why this lesson, for this file".
 
 ## Forewarn on itself (if there is time)
 
