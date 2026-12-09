@@ -116,7 +116,7 @@ Each pitfall in this repository's own `AGENTS.md` ends with the test that guards
 forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/actions.py
 ```
 
-One lesson from that run (there are more, this one arrived through co-change):
+One lesson from that run (there are more; this one is direct, most of the others arrive through co-change):
 
 ```text
   L-15b8e9935c. A `path::name` reference never falls back to the file. [direct] (strength=1.20 confidence=curated source=AGENTS.md:18-18)
