@@ -109,7 +109,7 @@ forewarn audit --repo /path/to/repo
 
 ## Forewarn on itself
 
-Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (128 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (142 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
 
 ```bash
 forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
@@ -118,7 +118,7 @@ forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/que
 ```text
 Connected lessons: 5 of 19 (10 more not shown because of the limit; 4 below the evidence floor of 0.2)
   L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
-     evidence: direct, 1.00 · curated · AGENTS.md:19-19
+     evidence: direct, 1.00 · curated · AGENTS.md:20-20
      lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in
      lesson:   `src/forewarn/query.py` ranks by evidence alone: whether a test exists says nothing about whether the lesson
      lesson:   applies to this file. It used to add 0.2 for a confirmed guard before the floor was applied, and on
@@ -183,7 +183,7 @@ store/relate.rl            Relate's own repository at the pinned commit
 store/relate-guards.json   the confirmed guard of store/relate.rl, with the reading behind it
 ```
 
-`forewarn demo` regenerates its store from scratch on every run, so it always shows the same thing. For a repository you index yourself the default store is `<repo>/forewarn.rl`.
+`forewarn demo` builds its store in a temporary directory and starts from a fresh one on every run, so it always shows the same thing and leaves the clone unchanged. `store/forewarn-demo.rl` is that store, committed so that it can be inspected without running the demo (`forewarn demo --store store/forewarn-demo.rl` writes it again). For a repository you index yourself the default store is `<repo>/forewarn.rl`.
 
 Inspect a store with the same pinned engine Forewarn uses:
 

@@ -1,7 +1,7 @@
 1. ingest
    repo=repo files=5 lessons=1 tests=3
    fix_commits=1 co_changed_edges=5
-   store=/tmp/fw-tr-demo.rl
+   store=/tmp/forewarn-demo.rl
 
 2. before editing api.py
    Text search alone: 0 lesson(s)
@@ -43,4 +43,4 @@
    Lessons without a confirmed guard:
      none
 
-Persistent Relate store: /tmp/fw-tr-demo.rl
+Persistent Relate store: /tmp/forewarn-demo.rl

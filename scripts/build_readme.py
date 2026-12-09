@@ -247,7 +247,7 @@ store/relate.rl            Relate's own repository at the pinned commit
 store/relate-guards.json   the confirmed guard of store/relate.rl, with the reading behind it
 ```
 
-`forewarn demo` regenerates its store from scratch on every run, so it always shows the same thing. For a repository you index yourself the default store is `<repo>/forewarn.rl`.
+`forewarn demo` builds its store in a temporary directory and starts from a fresh one on every run, so it always shows the same thing and leaves the clone unchanged. `store/forewarn-demo.rl` is that store, committed so that it can be inspected without running the demo (`forewarn demo --store store/forewarn-demo.rl` writes it again). For a repository you index yourself the default store is `<repo>/forewarn.rl`.
 
 Inspect a store with the same pinned engine Forewarn uses:
 
