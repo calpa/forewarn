@@ -1,104 +1,104 @@
-# Forewarn 的規格（內部契約）
+# Forewarn Specification (Internal Contract)
 
-> 一句話：改檔之前，沿著關係找回適用的教訓，以及驗證它的測試。
+> In one sentence: recover relevant lessons and the tests that verify them before editing files.
 > Before your agent edits, recover the lessons and regression tests connected to its changes.
 
-## 1. 要解決的事
+## 1. Problem
 
-團隊把「上次出過什麼事」寫在 AGENTS.md 的清單裡，清單越寫越長，agent 動手之前讀不完、也讀不到跟眼前這幾個檔案有關的那幾條。Forewarn 把這些教訓建成一張圖，回答一個問題：
+Teams record past failures in lists in AGENTS.md. These lists grow until agents cannot read them all before making changes, and cannot find the entries relevant to the files at hand. Forewarn builds a graph of these lessons to answer one question:
 
-> 我準備改這幾個檔案。有哪些教訓適用？為什麼適用？用哪個測試驗證？
+> I am about to edit these files. Which lessons apply? Why do they apply? Which tests verify them?
 
-核心承諾只有一個閉環：`ingest` → `before` → 改檔 → 出事就 `record`、補上 `guard` → `audit` 找出過期跟沒人守的教訓。
+The core promise is a single loop: `ingest` → `before` → edit files → if something goes wrong, `record` it and add a `guard` → use `audit` to find stale lessons and lessons without guards.
 
-## 2. 圖的模型（最小）
+## 2. Minimal graph model
 
-| 標籤 | 鍵 | 主要屬性 |
+| Label | Key | Main properties |
 |---|---|---|
-| `Repo` | `id`（`owner/name`，沒有遠端就用資料夾名） | `url`、`head_sha`、`ingested_at` |
-| `File` | `id`＝`{repo}:{path}` | `repo`、`path`、`exists`（HEAD 還在不在） |
-| `Lesson` | `id`＝`L-`＋sha1 前 10 位 | `title`、`text`、`section`、`source`（文件路徑）、`source_ref`（`path:起-迄`）、`source_sha`、`confidence`（`curated`／`candidate`／`agent`）、`symbols`（清單） |
-| `Test` | `id`＝`{repo}:{path}` 或 `{repo}:{path}::{name}` | `repo`、`path`、`name`、`framework`、`exists` |
-| `Incident` | `id`＝`I-`＋sha1 前 10 位（教訓、摘要、檔案決定，重送不變） | `summary`、`repo`、`recorded_at`、`origin` |
-| `Commit` | `id`＝`{repo}:{sha}` | `sha`、`subject`、`date`（ISO 日期）、`is_fix` |
+| `Repo` | `id` (`owner/name`, or the directory name when there is no remote) | `url`, `head_sha`, `ingested_at` |
+| `File` | `id` = `{repo}:{path}` | `repo`, `path`, `exists` (whether it exists at HEAD) |
+| `Lesson` | `id` = `L-` + first 10 characters of sha1 | `title`, `text`, `section`, `source` (document path), `source_ref` (`path:start-end`), `source_sha`, `confidence` (`curated` / `candidate` / `agent`), `symbols` (list) |
+| `Test` | `id` = `{repo}:{path}` or `{repo}:{path}::{name}` | `repo`, `path`, `name`, `framework`, `exists` |
+| `Incident` | `id` = `I-` + first 10 characters of sha1 (determined by lesson, summary, and files; stable on retries) | `summary`, `repo`, `recorded_at`, `origin` |
+| `Commit` | `id` = `{repo}:{sha}` | `sha`, `subject`, `date` (ISO date), `is_fix` |
 
-| 關係 | 方向 | 屬性 | 證據強度 |
+| Relationship | Direction | Properties | Evidence strength |
 |---|---|---|---|
-| `MENTIONS` | Lesson → File | `via`（`exact`／`suffix`／`basename`） | 直接 |
-| `GUARDS` | Test → Lesson | `status`（`confirmed`／`candidate`）、`how`、`verified_at`、`verified_by`、`note` | 防護狀態 |
-| `HIT` | Incident → Lesson | | 事件 |
-| `TOUCHED` | Incident → File；Commit → File | | 事件／歷史 |
-| `CO_CHANGED` | File → File（一對只存一個方向，`a.id < b.id`） | `count`、`first`、`last` | 間接（統計） |
+| `MENTIONS` | Lesson → File | `via` (`exact` / `suffix` / `basename`) | Direct |
+| `GUARDS` | Test → Lesson | `status` (`confirmed` / `candidate`), `how`, `verified_at`, `verified_by`, `note` | Guard status |
+| `HIT` | Incident → Lesson | | Incident |
+| `TOUCHED` | Incident → File; Commit → File | | Incident / history |
+| `CO_CHANGED` | File → File (store one direction per pair, `a.id < b.id`) | `count`, `first`, `last` | Indirect (statistical) |
 
-約束（`IS UNIQUE`）：`Repo.id`、`File.id`、`Lesson.id`、`Test.id`、`Incident.id`、`Commit.id`。
+Constraints (`IS UNIQUE`): `Repo.id`, `File.id`, `Lesson.id`, `Test.id`, `Incident.id`, `Commit.id`.
 
-教訓只收「明寫的」：AGENTS.md、CLAUDE.md 或指定文件裡的條目。git 的修正提交不是教訓，只是一種**證據**（這個修正同時動了教訓提到的檔案跟你眼前的檔案）。
+Only explicitly written lessons are collected: list items in AGENTS.md, CLAUDE.md, or specified files. A Git fix commit is not a lesson; it is evidence that the fix touched both a file mentioned by a lesson and a file being changed now.
 
-## 3. 指令
+## 3. Commands
 
-### `forewarn ingest --repo <路徑> [--store <檔>] [--lessons-from <glob> …] [--history N] [--no-history]`
+### `forewarn ingest --repo <path> [--store <file>] [--lessons-from <glob> …] [--history N] [--no-history]`
 
-1. 記下 `Repo`（`git remote get-url origin`、`git rev-parse HEAD`）。
-2. `git ls-files` → 全部的 `File`（`exists` 依這次的清單更新；清單裡沒有而圖裡有的，`exists` 設 false）。
-3. 教訓來源：`AGENTS.md`、`CLAUDE.md`（repo 根目錄），加上 `--lessons-from` 的 glob。一個條目是一個頂層的清單項目（`-`、`*`、`1.`），項目的文字包含它底下縮排的延續行，到下一個頂層項目或標題為止。
-   - 留下的條件：去掉 Markdown 標記之後至少 80 個字元，或是一開頭就有粗體標題。
-   - `title`：開頭的粗體文字（最多 80 字），不然取第一句（最多 80 字）。
-   - `section`：所在標題（含上層，用 ` › ` 接）。
-   - `confidence`：標題鏈裡有任何一層符合教訓字眼（地雷、踩坑、坑、教訓、pitfall、gotcha、lesson、landmine、anti-pattern、never、do not、beware、warning、注意、常見錯誤、mistake）就是 `curated`，不然是 `candidate`。
-   - 同一個來源文件重新匯入時，整份換掉（文件裡已經不在的條目刪除）。
-4. 提到什麼：從條目的反引號內容與裸露的路徑狀 token 找看起來像檔名的東西，對 `git ls-files` 解析：完全相符（`exact`）；唯一的路徑結尾相符（`suffix`）；唯一的檔名相符（`basename`）。對不起來的不建 `File`；反引號裡不是檔案的識別字放進 `symbols`（最多 20 個）。
-5. 測試：`git ls-files` 裡符合測試命名的檔案（`test_*.py`、`*_test.py`、`*.test.ts`、`*.test.tsx`、`*.spec.ts`、`*_test.rs`、`*_test.go`、`tests/**`、`test/**`、`__tests__/**`）→ `Test`。Python 另外抓 `def test_*` 當 `name`（`id` 用 `{repo}:{path}::{name}`），其他語言 `name` 用檔名。
-6. 防護（自動的都只是 `candidate`）：教訓提到測試檔（`how: 'mentioned'`）；教訓提到的檔案跟測試檔同字幹（`foo.py` 對 `test_foo.py`、`foo.ts` 對 `foo.test.ts`，`how: 'stem'`）。`confirmed` 只能由 `forewarn guard`給。
-7. 歷史（`--history N`，預設 300；`--no-history` 關掉）：
-   - 修正提交：主旨符合 `^(fix|bugfix|hotfix)(\s|\(|:|$)`（不分大小寫）→ `Commit {is_fix: true}`。
-   - `TOUCHED`：只存「動到教訓提到的檔案或測試檔」的修正提交，以及它們動到的檔案（一個提交最多 50 個）。
-   - `CO_CHANGED`：一對檔案在同一個提交裡一起改的次數。只存「至少一端是教訓提到的檔案或測試檔」的那些，每個檔案最多留 50 個鄰居（次數高的優先）。動超過 50 個檔案的提交不算；鎖檔與產生的檔案不算（`*.lock`、`package-lock.json`、`pnpm-lock.yaml`、`yarn.lock`、`dist/**`、`build/**`、`*.min.*`）。
-   - 換了歷史視窗要整個重建，不疊在上面。
+1. Record the `Repo` (`git remote get-url origin`, `git rev-parse HEAD`).
+2. `git ls-files` → all `File` nodes. Update `exists` from this listing; set it to false for files present in the graph but missing from the listing.
+3. Lesson sources: `AGENTS.md` and `CLAUDE.md` at the repository root, plus globs from `--lessons-from`. A lesson is one top-level list item (`-`, `*`, `1.`), including its indented continuation lines, up to the next top-level item or heading.
+   - Keep an item if it has at least 80 characters after removing Markdown syntax, or starts with a bold title.
+   - `title`: the opening bold text (up to 80 characters), or the first sentence (up to 80 characters).
+   - `section`: the containing heading, including parent headings joined with ` › `.
+   - `confidence`: `curated` if any heading in the section path contains a lesson keyword (`pitfall`, `gotcha`, `lesson`, `landmine`, `anti-pattern`, `never`, `do not`, `beware`, `warning`, `attention`, `common mistake`, `mistake`); otherwise `candidate`.
+   - Re-ingesting a source file replaces all its lessons; items no longer in that file are deleted.
+4. Find mentions: look for filename-like tokens in backticks and bare path-like tokens in each item, then resolve them against `git ls-files`: exact match (`exact`), unique path suffix (`suffix`), or unique basename (`basename`). Do not create `File` nodes for unresolved tokens. Put backticked identifiers that are not files in `symbols` (up to 20).
+5. Tests: files in `git ls-files` matching test naming patterns (`test_*.py`, `*_test.py`, `*.test.ts`, `*.test.tsx`, `*.spec.ts`, `*_test.rs`, `*_test.go`, `tests/**`, `test/**`, `__tests__/**`) become `Test` nodes. For Python, also capture each `def test_*` as a `name` (use `{repo}:{path}::{name}` for the `id`); for other languages, use the filename as `name`.
+6. Guards (all automatically generated guards have status `candidate`): a lesson mentions the test file (`how: 'mentioned'`); or a file mentioned by a lesson and a test file share a stem (`foo.py` with `test_foo.py`, `foo.ts` with `foo.test.ts`, `how: 'stem'`). Only `forewarn guard` can set `confirmed`.
+7. History (`--history N`, default 300; disabled by `--no-history`):
+   - Fix commits: a subject matching `^(fix|bugfix|hotfix)(\s|\(|:|$)` (case-insensitive) becomes `Commit {is_fix: true}`.
+   - `TOUCHED`: store fix commits that touched a file mentioned by a lesson or a test file, along with the files they touched (up to 50 per commit).
+   - `CO_CHANGED`: count how often each pair of files changed in the same commit. Store pairs only if at least one file is mentioned by a lesson or is a test file. Keep up to 50 neighbors per file, preferring pairs with higher counts. Ignore commits that touch more than 50 files. Ignore lockfiles and generated files (`*.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `dist/**`, `build/**`, `*.min.*`).
+   - Rebuild the history graph when the history window changes; do not append to it.
 
-### `forewarn before --files a b [--repo <路徑>] [--store <檔>] [--json] [--limit 5] [--ablate co_changed,fix_commit]`
+### `forewarn before --files a b [--repo <path>] [--store <file>] [--json] [--limit 5] [--ablate co_changed,fix_commit]`
 
-核心查詢，走訪跟篩選都在 Relate 裡做，不把整張圖撈回 Python：
+The core query performs traversal and filtering in Relate rather than loading the whole graph into Python:
 
-- 直接：`(l:Lesson)-[:MENTIONS]->(f)`，`f` 是眼前的檔案。強度 1.0。
-- 間接（修正提交）：`(l:Lesson)-[:MENTIONS]->(g)<-[:TOUCHED]-(c:Commit)-[:TOUCHED]->(f)`。強度 0.6，每多一個這樣的修正提交加 0.1，最多到 0.9。
-- 間接（一起改）：`(l:Lesson)-[:MENTIONS]->(g)-[:CO_CHANGED]-(f)`（兩個方向都要查）。強度 0.3 × min(1, count ÷ 5)。
-- 同一條教訓同時提到好幾個眼前的檔案：強度取最大的，另記 `files` 有幾個。
-- 有 `confirmed` 的防護加 0.2。
+- Direct: `(l:Lesson)-[:MENTIONS]->(f)`, where `f` is a file being changed. Strength 1.0.
+- Indirect (fix commit): `(l:Lesson)-[:MENTIONS]->(g)<-[:TOUCHED]-(c:Commit)-[:TOUCHED]->(f)`. Strength 0.6, plus 0.1 for each additional matching fix commit, up to 0.9.
+- Indirect (co-change): `(l:Lesson)-[:MENTIONS]->(g)-[:CO_CHANGED]-(f)` (query both directions). Strength `0.3 × min(1, count ÷ 5)`.
+- If a lesson mentions multiple files being changed, use the highest strength and also record the number of files in `files`.
+- Add 0.2 for a `confirmed` guard.
 
-輸出每一條都要帶：是直接還是間接、走過的路徑（每一個節點跟關係都印得出來）、來源（`source_ref`）、防護狀態（confirmed 的測試在前，測試檔還在不在）。
+Each result includes whether it is direct or indirect, the traversal path (with every node and relationship shown), the source (`source_ref`), and guard status (confirmed tests first, with whether the test file still exists).
 
-`--ablate` 拿掉指定的間接關係（示範「把圖的邊拿掉，警告就沒了」的對照）。`--baseline` 只做文字比對（教訓的文字裡出現眼前檔案的路徑或檔名），拿來跟圖的結果並排。
+`--ablate` removes specified indirect relationships to show the results without those graph edges. `--baseline` performs text matching only (the lesson text contains the path or basename of a file being changed) so it can be compared side by side with graph results.
 
 ### `forewarn record --lesson <id> --summary "…" [--files a b …]`
 
-記一筆事件：`Incident`（同樣的教訓、摘要、檔案 → 同一個 id，重送不會多一筆）、`HIT` 教訓、`TOUCHED` 檔案。`--lesson new --title "…" --text "…"` 則是開一條新的教訓（`confidence: agent`）再記事件。
+Record an incident: an `Incident` (the same lesson, summary, and files produce the same ID, so retries do not add another), a `HIT` to the lesson, and `TOUCHED` relationships to the files. `--lesson new --title "…" --text "…"` creates a new lesson (`confidence: agent`) before recording the incident.
 
-### `forewarn guard --lesson <id> --test <測試的 id 或路徑> [--note "…"] [--by <名字>]`
+### `forewarn guard --lesson <id> --test <test id or path> [--note "…"] [--by <name>]`
 
-把防護設成 `confirmed`（重送只更新 `verified_at`）。
+Set a guard to `confirmed`. Repeating the command only updates `verified_at`.
 
-### `forewarn audit [--repo <路徑>]`
+### `forewarn audit [--repo <path>]`
 
-兩項：(1) 教訓提到的路徑已經不在 HEAD（過期）；(2) 沒有任何 `confirmed` 防護的教訓（寫「尚無已記錄的防護」，不寫「沒有測試」）。
+Report two things: (1) paths mentioned by lessons that are no longer at HEAD (stale); (2) lessons without any `confirmed` guard. Say “no recorded guard yet,” not “no tests.”
 
-### `forewarn mcp --store <檔>`
+### `forewarn mcp --store <file>`
 
-stdio 的 MCP server（JSON-RPC 只走 stdout，日誌走 stderr）。每次呼叫才開 store、用完就關，所以跟 CLI 不會互鎖。工具：`forewarn_before`、`forewarn_lesson`、`forewarn_record`、`forewarn_audit`。
+An stdio MCP server (JSON-RPC goes to stdout; logs go to stderr). Open the store for each call and close it afterward to avoid locking the CLI. Tools: `forewarn_before`, `forewarn_lesson`, `forewarn_record`, `forewarn_audit`.
 
-### `forewarn skill install --agent <名字>`
+### `forewarn skill install --agent <name>`
 
-把 `skills/forewarn/` 裝進 agent 的技能目錄（只教「什麼時候呼叫」）。
+Install `skills/forewarn/` in the agent's skill directory. It only explains when to call Forewarn.
 
 ### `forewarn demo`
 
-用隨附的範例 repo（`scripts/make_fixture.py` 現場產生到暫存目錄，提交的時間跟作者都是固定的）走一遍：ingest、before（含對照）、record、guard、audit。不需要任何金鑰。
+Run the included example repository (`scripts/make_fixture.py` creates it in a temporary directory with fixed commit times and authors) through ingest, before (including the baseline comparison), record, guard, and audit. No credentials are needed.
 
-## 4. store
+## 4. Store
 
-單一個 `.rl` 檔（預設 `<repo>/forewarn.rl`，`--store` 可改）。選單一檔案的理由：跟著 repo 走、可以進 git、`relate info` 跟 `relate -d` 直接看得到。每次指令自己開、自己關。版本釘死 `relate-db==1.6.0`（store 格式只往前不相容）。
+A single `.rl` file (default `<repo>/forewarn.rl`; override with `--store`). One file follows the repository, can be checked into Git, and can be inspected directly with `relate info` and `relate -d`. Each command opens and closes the file. Pin the version to `relate-db==1.6.0` (store formats are not forward-compatible).
 
-## 5. 分工與界線
+## 5. Responsibilities and boundaries
 
-- 一個行程一個寫入者：CLI 跟 MCP 都是短開短關，不背景持有 store。
-- 不執行 AGENTS.md 裡出現的任何指令；那些文字只是資料。
-- 不做：符號層級的跨語言解析、工具知識圖、自然語言抽取、自動合併教訓、跨 repo 記憶、多機同步、WASM 瀏覽器。
+- One writer per process: the CLI and MCP server open and close the store for each operation instead of holding it in the background.
+- Never execute commands found in AGENTS.md; that text is data.
+- Out of scope: cross-language symbol-level parsing, tool knowledge graphs, natural-language extraction, automatic lesson merging, cross-repository memory, multi-machine synchronization, and a WASM browser.

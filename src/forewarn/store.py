@@ -1,7 +1,8 @@
-"""store 的開關與 schema。
+"""Store lifecycle and schema.
 
-store 是單一個 .rl 檔，由 Relate 的嵌入式引擎在行程裡面開。一個檔案同一時間只有一個寫入者，
-所以每一個指令都是「開、做完、關」，MCP server 也是每次呼叫才開，不背景持有。
+The store is a single .rl file opened in-process by Relate's embedded engine. Only one
+process can write to a file at a time, so each command opens it, does its work, and
+closes it. The MCP server also opens it per call instead of holding it in the background.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import relate
 
 SCHEMA_VERSION = 1
 
-#: 節點的鍵都是唯一約束；違反時引擎丟 IntegrityError（ConstraintValidationFailed）。
+#: Node keys have unique constraints. Violations raise IntegrityError (ConstraintValidationFailed).
 CONSTRAINTS = (
     "CREATE CONSTRAINT repo_id IF NOT EXISTS FOR (r:Repo) REQUIRE r.id IS UNIQUE",
     "CREATE CONSTRAINT file_id IF NOT EXISTS FOR (f:File) REQUIRE f.id IS UNIQUE",
@@ -25,7 +26,7 @@ CONSTRAINTS = (
 
 
 class StoreLocked(RuntimeError):
-    """別的行程正在寫這個 store。"""
+    """Another process is writing to this store."""
 
 
 def is_locked(error: Exception) -> bool:
@@ -47,17 +48,17 @@ def ensure_schema(conn) -> None:
 
 
 def open_store(path: str | Path, *, read_only: bool = False, create: bool = True):
-    """開一個 store。可寫的時候順便確認 schema 在；唯讀的時候檔案一定要已經存在。"""
+    """Open a store. Ensure the schema when writable; require an existing file when read-only."""
     p = Path(path)
     if not p.exists():
         if read_only or not create:
-            raise FileNotFoundError(f"找不到 store：{p}（先跑 forewarn ingest）")
+            raise FileNotFoundError(f"Store not found: {p} (run forewarn ingest first)")
         p.parent.mkdir(parents=True, exist_ok=True)
     try:
         conn = relate.connect(str(p), read_only=read_only)
     except relate.OperationalError as error:
         if is_locked(error):
-            raise StoreLocked(f"{p} 正被別的行程使用中（另一個 forewarn 或 relate 還開著它），關掉再試") from error
+            raise StoreLocked(f"{p} is in use by another process (another forewarn or relate command may still have it open); close it and try again") from error
         raise
     if not read_only:
         ensure_schema(conn)
@@ -67,10 +68,10 @@ def open_store(path: str | Path, *, read_only: bool = False, create: bool = True
 def close_store(conn) -> None:
     try:
         conn.close()
-    except Exception:  # noqa: BLE001 - 關檔失敗不蓋過原本的結果
+    except Exception:  # noqa: BLE001 - A close failure must not hide the original result.
         pass
 
 
 def rows(conn, statement: str, params: dict | None = None) -> list[dict]:
-    """跑一個查詢，回傳 dict 的清單（引擎給的是 Record，這裡轉成一般 dict）。"""
+    """Run a query and return a list of dicts; convert engine Records to regular dicts."""
     return [dict(record) for record in conn.execute(statement, params or {})]

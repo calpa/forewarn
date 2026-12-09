@@ -1,3 +1,3 @@
-"""Forewarn：改檔之前，沿著關係找回適用的教訓，以及驗證它的測試。"""
+"""Forewarn: find relevant lessons and their validating tests before editing files."""
 
 __version__ = "0.1.0"

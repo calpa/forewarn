@@ -1,4 +1,4 @@
-"""把 repo 的檔案、教訓、測試與 git 歷史匯入 Relate。"""
+"""Ingest repository files, lessons, tests, and Git history into Relate."""
 
 from __future__ import annotations
 
@@ -198,7 +198,7 @@ def collect_repo_model(root: Path, extra_globs: list[str] | tuple[str, ...], his
                 stat["first"] = min(stat["first"], commit.date)
                 stat["last"] = max(stat["last"], commit.date)
 
-    # 每個檔案最多留 50 個共改鄰居；先保留次數高的邊。
+    # Keep at most 50 co-change neighbors per file, preferring edges with higher counts.
     degrees: defaultdict[str, int] = defaultdict(int)
     co_rows: list[dict] = []
     ordered = sorted(pair_stats.items(), key=lambda item: (-item[1]["count"], item[0]))
@@ -244,7 +244,7 @@ def _unwind_props(rows_: list[dict], label: str, key: str = "id") -> str:
 
 
 def write_model(conn, model: dict) -> None:
-    """整批 upsert。歷史視窗與候選防護重建；confirmed 防護與事件不被覆寫。"""
+    """Upsert the full model. Rebuild the history window and candidate guards; preserve confirmed guards and incidents."""
     repo = model["repo"]
     conn.autocommit = False
     try:

@@ -1,4 +1,4 @@
-"""從 Markdown 清單抽出明寫的教訓，以及教訓裡提到的檔案與測試。"""
+"""Extract explicit lessons from Markdown lists, along with the files and tests they mention."""
 
 from __future__ import annotations
 
@@ -20,9 +20,9 @@ _SYMBOL = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]{1,79}$")
 _SENTENCE_END = re.compile(r"^(.{1,80}?[.!?。！？])(?:\s|$)")
 
 _LESSON_WORDS = (
-    "地雷",
-    "踩坑",
-    "教訓",
+    "\u5730\u96f7",
+    "\u8e29\u5751",
+    "\u6559\u8a13",
     "pitfall",
     "gotcha",
     "lesson",
@@ -32,10 +32,10 @@ _LESSON_WORDS = (
     "do not",
     "beware",
     "warning",
-    "注意",
-    "常見錯誤",
+    "\u6ce8\u610f",
+    "\u5e38\u898b\u932f\u8aa4",
     "mistake",
-    "坑",
+    "\u5751",
 )
 
 _TEST_PATTERNS = (
@@ -78,7 +78,7 @@ def _first_sentence(text: str) -> str:
 
 
 def parse_lessons(markdown: str, source: str) -> list[ParsedLesson]:
-    """抽出頂層清單項目；縮排的延續行屬於上一個項目。"""
+    """Extract top-level list items; indented continuation lines belong to the preceding item."""
     source = norm_path(source)
     lines = markdown.splitlines()
     headings: list[tuple[int, str]] = []
@@ -153,7 +153,7 @@ def _clean_candidate(token: str) -> str:
 
 
 def extract_file_mentions(text: str, tracked_files: list[str]) -> tuple[list[dict], list[str]]:
-    """把條目裡像路徑的字解析到 tracked files；回傳 (mentions, symbols)。"""
+    """Resolve path-like text in an item against tracked files; return (mentions, symbols)."""
     tracked = [norm_path(path) for path in tracked_files]
     tracked_set = set(tracked)
     candidates: list[tuple[str, bool]] = []
@@ -217,7 +217,7 @@ def python_test_names(source: str) -> list[str]:
 
 
 def stem_test_basenames(path: str) -> set[str]:
-    """foo.py → test_foo.py / foo_test.py；foo.ts → foo.test.ts 等同字幹命名。"""
+    """Return matching test basenames, such as `test_foo.py` or `foo_test.py` for `foo.py`."""
     p = PurePosixPath(norm_path(path))
     stem = p.name[: -len(p.suffix)] if p.suffix else p.name
     suffix = p.suffix

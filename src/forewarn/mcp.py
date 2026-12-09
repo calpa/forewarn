@@ -1,4 +1,4 @@
-"""極小的 stdio MCP server：每行一個 JSON-RPC message，工具呼叫時短開短關 store。"""
+"""Minimal stdio MCP server: one JSON-RPC message per line; open and close the store for each tool call."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def _repo_and_root(conn, cwd: str | Path) -> tuple[str, Path]:
         root = Path(cwd).resolve()
     found = rows(conn, "MATCH (r:Repo) RETURN r.id AS id LIMIT 1")
     if not found:
-        raise RuntimeError("store 裡沒有 repo；先跑 forewarn ingest")
+        raise RuntimeError("No repository in the store; run forewarn ingest first")
     return found[0]["id"], root
 
 
@@ -137,7 +137,7 @@ def serve(store_path: str | Path, cwd: str | Path) -> int:
                     {"repo": repo, "ref": ref},
                 )
                 if len(found) != 1:
-                    raise RuntimeError(f"lesson 不是唯一或不存在：{ref}")
+                    raise RuntimeError(f"Lesson is missing or ambiguous: {ref}")
                 payload = json.dumps(found[0], ensure_ascii=False, indent=2)
             elif name == "forewarn_audit":
                 payload = format_audit(audit_data(conn, repo))

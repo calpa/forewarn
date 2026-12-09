@@ -1,4 +1,4 @@
-"""record 與 guard 兩個寫入動作；id 全是確定的，重送不會複製事件。"""
+"""The record and guard write actions. IDs are deterministic, so retries do not duplicate incidents."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def record_incident(
     def operation() -> dict:
         if lesson_ref == "new":
             if not title or not text:
-                raise ValueError("--lesson new 需要同時給 --title 與 --text")
+                raise ValueError("--lesson new requires both --title and --text")
             lid = lesson_id(repo, "agent", text)
             conn.execute(
                 """
@@ -84,7 +84,7 @@ def record_incident(
         else:
             lesson = find_lesson(conn, repo, lesson_ref)
             if not lesson:
-                raise ValueError(f"找不到 lesson：{lesson_ref}")
+                raise ValueError(f"Lesson not found: {lesson_ref}")
             lid = lesson["id"]
 
         paths = [normalize_input_path(repo_root, value) for value in files]
@@ -121,7 +121,7 @@ def confirm_guard(
     def operation() -> dict:
         lesson = find_lesson(conn, repo, lesson_ref)
         if not lesson:
-            raise ValueError(f"找不到 lesson：{lesson_ref}")
+            raise ValueError(f"Lesson not found: {lesson_ref}")
 
         exact = rows(conn, "MATCH (t:Test {repo: $repo, id: $id}) RETURN t.id AS id", {"repo": repo, "id": test_ref})
         if exact:

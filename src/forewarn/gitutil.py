@@ -1,4 +1,4 @@
-"""只包住 Forewarn 需要的 git 讀取；一律不修改使用者的 repo。"""
+"""Wrap only the Git reads Forewarn needs; never modify the user's repository."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from .ids import norm_path
 
 
 class GitError(RuntimeError):
-    """git 指令失敗，或這個資料夾不是 git repo。"""
+    """A Git command failed or this directory is not a Git repository."""
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ def git(repo: str | Path, *args: str, check: bool = True) -> str:
 
 
 def ensure_repo(path: str | Path) -> Path:
-    """接受 repo 裡的任何一層，回傳真正的 worktree 根目錄。"""
+    """Accept any directory inside a repository and return the worktree root."""
     candidate = Path(path).expanduser().resolve()
     out = git(candidate, "rev-parse", "--show-toplevel")
     return Path(out.strip()).resolve()
@@ -57,10 +57,11 @@ def ls_files(repo: str | Path) -> list[str]:
 
 
 def log_commits(repo: str | Path, limit: int) -> list[CommitInfo]:
-    """讀最近 N 個提交的標題、日期、動到的檔案。
+    """Read the subjects, dates, and changed files for the N most recent commits.
 
-    用 ASCII record/unit separator 切 commit 與欄位，避免提交主旨裡的一般標點影響解析。
-    檔名含換行的極端情況不在 hackathon 的 MVP 範圍內。
+    Use ASCII record and unit separators between commits and fields so punctuation in
+    commit subjects does not affect parsing. Filenames containing newlines are outside
+    the scope of the hackathon MVP.
     """
     if limit <= 0 or head_sha(repo) is None:
         return []

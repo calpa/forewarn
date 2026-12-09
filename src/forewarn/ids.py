@@ -1,4 +1,4 @@
-"""節點 id 的算法。全部是確定的：同樣的輸入永遠得到同樣的 id，重新匯入或重送事件才不會多出重複的節點。"""
+"""Node ID helpers. They are deterministic, so re-ingesting or retrying an event never creates duplicate nodes."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def _h(prefix: str, *parts: str) -> str:
 
 
 def repo_id(remote_url: str | None, fallback: str) -> str:
-    """`owner/name`：git@github.com:o/n.git、https://github.com/o/n.git、ssh://… 都算得出來；沒有遠端或認不出來就用資料夾名。"""
+    """Return `owner/name` for common GitHub URL forms; use the directory name if there is no recognized remote."""
     if not remote_url:
         return fallback
     url = remote_url.strip()
@@ -31,7 +31,7 @@ def repo_id(remote_url: str | None, fallback: str) -> str:
 
 
 def norm_path(path: str) -> str:
-    """相對 repo 根目錄的 POSIX 路徑（去掉開頭的 ./ 與 /）。"""
+    """Return a POSIX path relative to the repository root, without leading `./` or `/`."""
     p = PurePosixPath(str(path).replace("\\", "/").strip())
     parts = [part for part in p.parts if part not in (".", "", "/")]
     return "/".join(parts)
@@ -47,7 +47,7 @@ def test_id(repo: str, path: str, name: str | None = None) -> str:
 
 
 def norm_text(text: str) -> str:
-    """給 id 用的文字：去掉頭尾空白、把空白壓成一個。"""
+    """Normalize text for IDs by trimming it and collapsing whitespace."""
     return " ".join(str(text).split())
 
 
