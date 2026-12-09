@@ -218,7 +218,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
 
     store = _store_for(root, args.store)
-    conn = open_store(store, read_only=args.command in {"before", "audit"}, create=False)
+    conn = open_store(store, read_only=args.command in {"before", "audit", "check"}, create=False)
     try:
         repo = repo_id(remote_url(root), root.name) if root is not None and args.repo else _single_repo(conn)
         if args.command == "before":

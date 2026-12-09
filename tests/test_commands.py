@@ -139,3 +139,47 @@ def test_before_says_which_files_it_does_not_know_and_what_it_left_out(tmp_path)
         assert "1 weak connection below the evidence floor of 0.2 was not shown" in format_report(report)
     finally:
         close_store(conn)
+
+
+def test_check_runs_a_guard_that_needs_a_fixture_through_pytest(tmp_path):
+    import hashlib
+
+    root, store, repo = _ingested(tmp_path)
+    _write(root, "tests/test_with_fixture.py", (
+        "import pytest\n\n\n"
+        "def test_a_directory_starts_empty(tmp_path):\n"
+        "    assert not (tmp_path / \"report.txt\").exists()\n\n\n"
+        "def test_a_missing_file_is_missing(tmp_path):\n"
+        "    assert (tmp_path / \"missing.txt\").exists()\n"
+    ))
+    conn = open_store(store)
+    try:
+        ingest_repo(conn, root, history=300, store_path=store)
+        lesson_id = before(conn, repo, root, ["api.py"])["lessons"][0]["lesson_id"]
+        confirm_guard(conn, repo, root, lesson_ref=lesson_id, test_ref="tests/test_with_fixture.py", by="test")
+    finally:
+        close_store(conn)
+    before_check = hashlib.sha256(store.read_bytes()).hexdigest()
+
+    checked = _command(root, store, "check", "--lesson", lesson_id)
+
+    assert checked.returncode == 1, checked.stderr
+    # Both tests need pytest's `tmp_path`; one passes and one fails, and the failure is a real assertion.
+    assert "tests/test_with_fixture.py::test_a_directory_starts_empty — passed" in checked.stdout
+    assert "tests/test_with_fixture.py::test_a_missing_file_is_missing — failed: AssertionError" in checked.stdout
+    assert "3 of 4 guarding test(s) passed" in checked.stdout
+    # Running the guards leaves nothing behind, in the repository or in the store.
+    assert not (root / ".pytest_cache").exists() and not (root / "tests" / "__pycache__").exists()
+    assert hashlib.sha256(store.read_bytes()).hexdigest() == before_check
+
+
+def test_a_guard_that_needs_a_fixture_is_not_run_without_pytest(tmp_path, monkeypatch):
+    from forewarn import actions
+
+    _write(tmp_path, "test_needs.py", "def test_needs_a_directory(tmp_path):\n    assert True\n")
+    monkeypatch.setattr(actions, "pytest_available", lambda: False)
+
+    results = actions.run_test_file(tmp_path, "test_needs.py")
+
+    assert [(item["status"], item["test_name"]) for item in results] == [("skipped", "test_needs_a_directory")]
+    assert "pytest is not installed" in results[0]["detail"]

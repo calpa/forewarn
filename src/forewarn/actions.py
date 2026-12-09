@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
+import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -182,7 +185,7 @@ def confirm_guard(
 # Runs the plain `test_*` functions of one file in a fresh interpreter. pytest is used only for
 # its assertion rewriting when it is installed, so a failure says what the values were.
 _PLAIN_TEST_RUNNER = """
-import importlib.util, pathlib, sys
+import importlib.util, inspect, pathlib, sys
 target = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(target.parent))
 try:
@@ -197,8 +200,18 @@ only = sys.argv[2]
 for name in sorted(n for n in vars(module) if n.startswith("test_")):
     if only and name != only:
         continue
+    test = getattr(module, name)
+    if not callable(test):
+        continue
+    # A test that needs a fixture cannot be called by hand. It is reported here and run through pytest instead.
+    needed = [parameter.name for parameter in inspect.signature(test).parameters.values()
+              if parameter.default is inspect.Parameter.empty
+              and parameter.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+    if needed:
+        print("fixture\t" + name + "\t" + ",".join(needed))
+        continue
     try:
-        getattr(module, name)()
+        test()
         print("passed\t" + name)
     except AssertionError as error:
         print("failed\t" + name + "\t" + (" ".join(str(error).split()) or "assertion failed"))
@@ -206,12 +219,49 @@ for name in sorted(n for n in vars(module) if n.startswith("test_")):
         print("error\t" + name + "\t" + type(error).__name__ + ": " + " ".join(str(error).split()))
 """
 
+_PYTEST_SUMMARY = re.compile(r"^(PASSED|FAILED|ERROR|SKIPPED)\s+(?:\[\d+\]\s+)?(?P<where>\S+?)(?:\s+-\s+(?P<detail>.*))?$")
+
+
+def pytest_available() -> bool:
+    return importlib.util.find_spec("pytest") is not None
+
+
+def _child_environment() -> dict[str, str]:
+    """The current environment with bytecode writing off: running a guard must leave nothing in the repository."""
+    return {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def _run_with_pytest(root: Path, node_ids: list[str]) -> list[dict]:
+    """Run test node ids through pytest, which provides the fixtures. Nothing is written into the repository."""
+    environment = _child_environment()
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rA", "--no-header", *node_ids],
+        cwd=root, capture_output=True, text=True, env=environment,
+    )
+    statuses = {"PASSED": "passed", "FAILED": "failed", "ERROR": "error", "SKIPPED": "skipped"}
+    results = []
+    for line in proc.stdout.splitlines():
+        match = _PYTEST_SUMMARY.match(line.strip())
+        if match:
+            results.append({
+                "test_name": match["where"].split("::")[-1],
+                "status": statuses[match[1]],
+                "detail": " ".join((match["detail"] or "").split()),
+            })
+    ran = {item["test_name"] for item in results}
+    for node_id in node_ids:
+        if node_id.split("::")[-1] not in ran:
+            tail = " ".join((proc.stderr.strip() or proc.stdout.strip()).split())[-200:]
+            results.append({"test_name": node_id.split("::")[-1], "status": "error", "detail": tail or f"pytest exit code {proc.returncode}"})
+    return results
+
 
 def run_test_file(repo_root: str | Path, test_path: str, test_name: str | None = None) -> list[dict]:
-    """Run the plain `test_*` functions of one test file; nothing in the repository is modified.
+    """Run the `test_*` functions of one test file; nothing in the repository is modified.
 
-    Only tests that take no arguments run this way. One test function can be named; otherwise
-    every `test_*` function in the file runs.
+    A test that takes no arguments is called in a fresh interpreter. A test that needs a fixture runs
+    through pytest when pytest is installed, and is reported as not run otherwise. One test function
+    can be named; otherwise every `test_*` function in the file runs.
     """
     root = Path(repo_root)
     target = root / test_path
@@ -220,20 +270,31 @@ def run_test_file(repo_root: str | Path, test_path: str, test_name: str | None =
         return [{"test_name": label, "status": "missing", "detail": f"{test_path} does not exist"}]
     proc = subprocess.run(
         [sys.executable, "-c", _PLAIN_TEST_RUNNER, str(target), test_name or ""],
-        cwd=root, capture_output=True, text=True,
+        cwd=root, capture_output=True, text=True, env=_child_environment(),
     )
     results = []
+    fixtures: list[tuple[str, str]] = []
     for line in proc.stdout.splitlines():
         status, _, rest = line.partition("\t")
         name, _, detail = rest.partition("\t")
-        results.append({"test_name": name, "status": status, "detail": detail})
-    if not results:
+        if status == "fixture":
+            fixtures.append((name, detail))
+        else:
+            results.append({"test_name": name, "status": status, "detail": detail})
+    if not results and not fixtures:
         detail = " ".join((proc.stderr.strip() or proc.stdout.strip()).split())[-200:]
         results.append({"test_name": label, "status": "error", "detail": detail or f"exit code {proc.returncode}"})
+    if fixtures:
+        if pytest_available():
+            results.extend(_run_with_pytest(root, [f"{test_path}::{name}" for name, _ in fixtures]))
+        else:
+            results.extend(
+                {"test_name": name, "status": "skipped", "detail": f"not run: needs {detail} and pytest is not installed"}
+                for name, detail in fixtures
+            )
     if test_name and not any(item["test_name"] == test_name for item in results):
         results.append({"test_name": test_name, "status": "missing", "detail": f"no test function called {test_name} in {test_path}"})
     return results
-
 
 def check_lesson(conn, repo: str, repo_root: str | Path, lesson_ref: str) -> dict:
     """Run the tests recorded as guards of a lesson, confirmed guards first."""
@@ -265,9 +326,9 @@ def check_lesson(conn, repo: str, repo_root: str | Path, lesson_ref: str) -> dic
             results.append({**common, "test_name": guard["name"], "status": "missing", "detail": "the test file no longer exists"})
             continue
         results.extend({**common, **item} for item in run_test_file(repo_root, guard["path"], name))
-    failed = sum(item["status"] != "passed" for item in results)
-    return {"lesson_id": lesson["id"], "title": lesson["title"], "results": results, "failed": failed}
-
+    failed = sum(item["status"] not in ("passed", "skipped") for item in results)
+    return {"lesson_id": lesson["id"], "title": lesson["title"], "results": results, "failed": failed,
+            "skipped": sum(item["status"] == "skipped" for item in results)}
 
 def format_check(checked: dict) -> str:
     lines = [f"{checked['lesson_id']}. {checked['title']}"]
@@ -280,5 +341,6 @@ def format_check(checked: dict) -> str:
         lines.append(f"  {where} — {item['status']}{note}")
     if checked["results"]:
         passed = sum(item["status"] == "passed" for item in checked["results"])
-        lines.append(f"  {passed} of {len(checked['results'])} guarding test(s) passed")
+        not_run = checked["results"] and any(item["status"] == "skipped" for item in checked["results"])
+        lines.append(f"  {passed} of {len(checked['results'])} guarding test(s) passed" + (f", {checked['skipped']} not run" if not_run else ""))
     return "\n".join(lines)

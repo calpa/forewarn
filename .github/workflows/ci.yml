@@ -39,3 +39,5 @@ jobs:
       - name: The committed demo store still answers the demo's question
         run: |
           forewarn before --store store/forewarn-demo.rl --files api.py --baseline
+      - name: Every confirmed guard of the committed self store passes under forewarn check
+        run: python scripts/check_self_guards.py
