@@ -129,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--repo", help="repository used to resolve relative file paths")
 
     p = sub.add_parser("demo", help="run the whole loop on the fixed example repository")
-    p.add_argument("--store", default="store/forewarn-demo.rl", help="persistent Relate store written by the demo")
+    p.add_argument("--store", help="where to keep the store; default: a temporary directory, so a clone of this repository is left unchanged")
     p.add_argument("--fixture-dir", help="directory to keep the example repository in (it is created inside, as 'repo'); default: a temporary directory that is deleted afterwards")
 
     p = sub.add_parser("skill", help="install the note that tells agents when to call Forewarn")
@@ -157,9 +157,9 @@ def _skill_dest(agent: str | None, dest: str | None) -> Path:
 
 def run(args: argparse.Namespace) -> int:
     if args.command == "demo":
-        from .fixture import run_demo
+        from .fixture import default_demo_store, run_demo
 
-        store = Path(args.store)
+        store = Path(args.store) if args.store else default_demo_store()
         store.parent.mkdir(parents=True, exist_ok=True)
         run_demo(store, args.fixture_dir)
         return 0

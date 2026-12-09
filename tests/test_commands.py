@@ -260,3 +260,22 @@ def test_retitling_a_lesson_starts_a_new_one_and_the_audit_says_so(tmp_path):
         assert any(row.get("lesson_id") == new_id for row in audit_data(conn, repo)["unguarded"])
     finally:
         close_store(conn)
+
+
+def test_the_demo_leaves_the_working_directory_unchanged(tmp_path):
+    # `forewarn demo` used to rewrite store/forewarn-demo.rl inside the clone, with different bytes every
+    # time, so a judge who ran it saw a committed file as modified.
+    (tmp_path / "store").mkdir()
+    committed = tmp_path / "store" / "forewarn-demo.rl"
+    committed.write_bytes(b"the committed store")
+    scratch = tmp_path / "cwd"
+    scratch.mkdir()
+
+    demo = _forewarn("demo", cwd=scratch)
+
+    assert demo.returncode == 0, demo.stderr
+    assert committed.read_bytes() == b"the committed store"
+    assert list(scratch.iterdir()) == []
+    kept = scratch / "kept.rl"
+    assert _forewarn("demo", "--store", str(kept), cwd=scratch).returncode == 0
+    assert kept.exists() and list(scratch.iterdir()) == [kept]

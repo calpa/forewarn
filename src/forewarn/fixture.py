@@ -201,6 +201,11 @@ def run_demo(store_path: Path | str, fixture_dir: Path | str | None = None) -> P
     return store_path
 
 
+def default_demo_store() -> Path:
+    """A store in a new temporary directory: the demo's default, so that running it never changes a clone."""
+    return Path(tempfile.mkdtemp(prefix="forewarn-demo-")) / "forewarn-demo.rl"
+
+
 def indent(text: str) -> str:
     return "\n".join(f"   {line}" if line else line for line in text.splitlines())
 
@@ -208,4 +213,4 @@ def indent(text: str) -> str:
 if __name__ == "__main__":
     import sys
 
-    run_demo(sys.argv[1] if len(sys.argv) > 1 else "store/forewarn-demo.rl")
+    run_demo(sys.argv[1] if len(sys.argv) > 1 else default_demo_store())
