@@ -34,5 +34,4 @@ jobs:
           forewarn before --repo . --store "$RUNNER_TEMP/forewarn-self.rl" --files src/forewarn/store.py --baseline
       - name: The committed demo store still answers the demo's question
         run: |
-          forewarn before --repo . --store store/forewarn-demo.rl --files api.py --baseline
-          relate --version 2>/dev/null || true
+          forewarn before --store store/forewarn-demo.rl --files api.py --baseline
