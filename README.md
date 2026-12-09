@@ -39,17 +39,18 @@ Prerequisites:
 - Python 3.10 or newer
 - git
 
-Install in a virtual environment:
+Try it without cloning anything (needs [uv](https://docs.astral.sh/uv/); it installs Forewarn with its pinned `relate-db` wheel and takes a few seconds):
+
+```bash
+uvx --from git+https://github.com/calpa/forewarn@main forewarn demo
+```
+
+Or install from a clone in a virtual environment:
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e '.[dev]'
-```
-
-Run the complete demo:
-
-```bash
 forewarn demo
 ```
 
