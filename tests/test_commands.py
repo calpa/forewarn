@@ -279,3 +279,25 @@ def test_the_demo_leaves_the_working_directory_unchanged(tmp_path):
     kept = scratch / "kept.rl"
     assert _forewarn("demo", "--store", str(kept), cwd=scratch).returncode == 0
     assert kept.exists() and list(scratch.iterdir()) == [kept]
+
+
+def test_two_lessons_with_the_same_title_do_not_take_over_a_history(tmp_path):
+    root, store, repo, lesson_id = _guarded_lesson_with_an_incident(tmp_path)
+    # The lesson is reworded and a second lesson with the same title appears: the two cannot be told apart, so
+    # nothing is carried to either of them, and the audit says so.
+    _change_the_lesson_document(root, "Keep calculations in cents", "Always keep calculations in cents")
+    _write(root, "AGENTS.md", (root / "AGENTS.md").read_text(encoding="utf-8") + (
+        "\n- **Do not round invoice totals twice.** A second lesson with the same title, long enough to be kept "
+        "because it has well over eighty characters once the Markdown is removed.\n"
+    ))
+    _commit(root, "docs: add a lesson with the same title", "2026-02-02T09:00:00+00:00")
+
+    conn = open_store(store)
+    try:
+        ingest_repo(conn, root, history=300, store_path=store)
+        assert rows(conn, "MATCH (l:Lesson) RETURN count(l) AS n")[0]["n"] == 2
+        assert rows(conn, "MATCH (t:Test)-[g:GUARDS {status: 'confirmed'}]->(l:Lesson) RETURN count(g) AS n")[0]["n"] == 0
+        assert rows(conn, "MATCH (i:Incident)-[:HIT]->(l:Lesson) RETURN count(i) AS n")[0]["n"] == 0
+        assert len(audit_data(conn, repo)["unguarded"]) == 2
+    finally:
+        close_store(conn)

@@ -254,17 +254,16 @@ def _unwind_props(rows_: list[dict], label: str, key: str = "id") -> str:
     return f"UNWIND $rows AS row MERGE (n:{label} {{{key}: row.id}}) SET n += row.props"
 
 
-def _carry_over_history(conn, repo: str, old_ids: list[str], existing_ids: set[str]) -> None:
+def _carry_over_history(conn, old_ids: list[str], new_lessons: list[dict]) -> None:
     """A lesson whose wording changed has a new id, because ids hash the text. When its title and its source
-    are unchanged it is the same lesson: the confirmed guards and the incidents recorded against it move to
-    the new node. A lesson whose title changed, or that was removed, takes them with it; the audit then
-    reports the new lesson as unguarded."""
-    new_lessons = rows(
-        conn,
-        "MATCH (l:Lesson {repo: $repo}) WHERE NOT l.id IN $ids RETURN l.id AS id, l.title AS title, l.source AS source",
-        {"repo": repo, "ids": sorted(existing_ids)},
-    )
-    by_key = {(row["title"], row["source"]): row["id"] for row in new_lessons}
+    are unchanged, and exactly one new lesson has that title and source, it is the same lesson: the confirmed
+    guards and the incidents recorded against it move to the new node. Two new lessons with one title cannot be
+    told apart, so nothing moves; a lesson whose title changed, or that was removed, takes its history with it.
+    The audit then reports the lesson as unguarded."""
+    same_key: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for row in new_lessons:
+        same_key[(row["title"], row["source"])].append(row["id"])
+    by_key = {key: ids[0] for key, ids in same_key.items() if len(ids) == 1}
     for old_id in old_ids:
         old = rows(conn, "MATCH (l:Lesson {id: $id}) RETURN l.title AS title, l.source AS source", {"id": old_id})
         if not old:
@@ -346,7 +345,8 @@ def write_model(conn, model: dict) -> None:
             conn.execute(_unwind_props(lesson_rows, "Lesson"), {"rows": lesson_rows})
             # 先把舊節點的守衛跟事件接到同一則教訓的新節點，再刪舊的
             if obsolete:
-                _carry_over_history(conn, repo, obsolete, {row["id"] for row in existing_lessons})
+                existing_ids = {row["id"] for row in existing_lessons}
+                _carry_over_history(conn, obsolete, [row for row in model["lessons"] if row["id"] not in existing_ids])
                 conn.execute("UNWIND $ids AS id MATCH (l:Lesson {id: id}) DETACH DELETE l", {"ids": obsolete})
             # A lesson whose text is unchanged (its id hashes the text) still names a file that
             # has since been deleted. That mention is kept, pointing at the missing file, so the

@@ -109,7 +109,7 @@ forewarn audit --repo /path/to/repo
 
 ## Forewarn on itself
 
-Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (142 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 21 lessons, 19 with a confirmed guard. All of them pass under `forewarn check` (147 tests; `scripts/check_self_guards.py` runs them, and so does continuous integration). Asking about the module that ranks the evidence:
 
 ```bash
 forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
