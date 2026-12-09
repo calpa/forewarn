@@ -55,35 +55,43 @@ Only explicitly written lessons are collected: list items in AGENTS.md, CLAUDE.m
    - `CO_CHANGED`: count how often each pair of files changed in the same commit. Store pairs only if at least one file is mentioned by a lesson or is a test file. Keep up to 50 neighbors per file, preferring pairs with higher counts. Ignore commits that touch more than 50 files. Ignore lockfiles and generated files (`*.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `dist/**`, `build/**`, `*.min.*`).
    - Rebuild the history graph when the history window changes; do not append to it.
 
-### `forewarn before --files a b [--repo <path>] [--store <file>] [--json] [--limit 5] [--ablate co_changed,fix_commit]`
+### `forewarn before --files a b [--repo <path>] [--store <file>] [--json] [--limit 5] [--ablate co_changed,fix_commit,direct] [--baseline]`
 
 The core query performs traversal and filtering in Relate rather than loading the whole graph into Python:
 
-- Direct: `(l:Lesson)-[:MENTIONS]->(f)`, where `f` is a file being changed. Strength 1.0.
-- Indirect (fix commit): `(l:Lesson)-[:MENTIONS]->(g)<-[:TOUCHED]-(c:Commit)-[:TOUCHED]->(f)`. Strength 0.6, plus 0.1 for each additional matching fix commit, up to 0.9.
-- Indirect (co-change): `(l:Lesson)-[:MENTIONS]->(g)-[:CO_CHANGED]-(f)` (query both directions). Strength `0.3 × min(1, count ÷ 5)`.
-- If a lesson mentions multiple files being changed, use the highest strength and also record the number of files in `files`.
-- Add 0.2 for a `confirmed` guard.
+- Direct: `(l:Lesson)-[:MENTIONS]->(f)`, where `f` is a file being changed. Evidence 1.0.
+- Indirect (fix commit): `(l:Lesson)-[:MENTIONS]->(g)<-[:TOUCHED]-(c:Commit)-[:TOUCHED]->(f)`. Evidence `(0.6 + 0.1 × (matching fixes − 1), at most 0.9) × specificity(g)`, where `specificity` is a normalised inverse document frequency over the repository's fix commits, squared: 1.0 for a file one fix touched, towards 0 for a file most fixes touch. The evidence of a lesson is its best pair of target file and connecting file by this weighted value; support is counted per target file, so a batch of files never pools its fix commits.
+- Indirect (co-change): `(l:Lesson)-[:MENTIONS]->(g)-[:CO_CHANGED]-(f)` (query both directions). Evidence `0.3 × min(1, count ÷ 5) × share`, with `share` the pair's count divided by the connecting file's total co-change.
+- A lesson under 0.2 is not shown unless it names the file directly. The output says how many connections were below that floor and how many were cut by `--limit`.
+- A guard's status never changes the evidence: whether a test exists says nothing about whether the lesson applies to this file. Results are ordered direct first, then by evidence.
 
-Each result includes whether it is direct or indirect, the traversal path (with every node and relationship shown), the source (`source_ref`), and guard status (confirmed tests first, with whether the test file still exists).
+Each result includes the evidence type and value, the lesson text, the strongest traversal path (every node and relationship shown), the source (`source_ref`), and the guarding tests (confirmed first, with whether each still exists). Files not in the graph are named. A confirmed guard is an assertion by a person or an agent, and the output says so.
 
-`--ablate` removes specified indirect relationships to show the results without those graph edges. `--baseline` performs text matching only (the lesson text contains the path or basename of a file being changed) so it can be compared side by side with graph results.
+`--ablate` removes specified relationships to show the results without them. `--baseline` performs text matching only (the lesson text contains the path or basename of a file being changed) so it can be compared side by side with graph results.
 
-### `forewarn record --lesson <id> --summary "…" [--files a b …]`
+### `forewarn record --lesson <id> --summary "…" --files a b …`
 
-Record an incident: an `Incident` (the same lesson, summary, and files produce the same ID, so retries do not add another), a `HIT` to the lesson, and `TOUCHED` relationships to the files. `--lesson new --title "…" --text "…"` creates a new lesson (`confidence: agent`) before recording the incident.
+Record an incident: an `Incident` (the same lesson, summary, and files produce the same ID, so retries do not add another), a `HIT` to the lesson, and `TOUCHED` relationships to the files. `--lesson new --title "…" --text "…"` creates a new lesson (`confidence: agent`) and connects it to the files with `MENTIONS {via: 'recorded'}`, so `before` finds it for those files.
 
-### `forewarn guard --lesson <id> --test <test id or path> [--note "…"] [--by <name>]`
+### `forewarn guard --lesson <id> --test <test id, path, or path::name> [--note "…"] [--by <name>]`
 
-Set a guard to `confirmed`. Repeating the command only updates `verified_at`.
+Set a guard to `confirmed`. A `path::name` reference resolves to that one test function and never falls back to the file. Repeating the command only updates `verified_at`.
+
+### `forewarn check --lesson <id>`
+
+Run the tests recorded as guards of a lesson in a fresh interpreter (plain `test_*` functions in Python files; one function can be named as the guard). Exit status 1 when a guarding test fails, errors, or no longer exists. Nothing in the repository is modified.
 
 ### `forewarn audit [--repo <path>]`
 
-Report two things: (1) paths mentioned by lessons that are no longer at HEAD (stale); (2) lessons without any `confirmed` guard. Say “no recorded guard yet,” not “no tests.”
+Report three things: (1) paths mentioned by lessons that no longer exist in the repository (stale); (2) confirmed guards whose test file is gone; (3) lessons without a `confirmed` guard whose test still exists. Say “no recorded guard,” not “no tests.” A lesson keeps its mention of a deleted file across re-ingest, otherwise (1) could not be reported.
+
+### `forewarn replay --repo <path> --until <date or commit> [--limit 100] [--json] [--store <file>]`
+
+Back-test. Build the graph as it was at the anchor, from a temporary detached worktree of that commit, and ask it about each file of each later fix commit, one file at a time. An indirect warning is *useful* when the lesson names another file the same fix changed (a path template such as `.changes/<PR>-<slug>.md` names every file it matches). Asking about a whole commit at once makes an advantage over text search impossible by construction. The temporary worktree and store are removed afterwards.
 
 ### `forewarn mcp --store <file>`
 
-An stdio MCP server (JSON-RPC goes to stdout; logs go to stderr). Open the store for each call and close it afterward to avoid locking the CLI. Tools: `forewarn_before`, `forewarn_lesson`, `forewarn_record`, `forewarn_audit`.
+A stdio MCP server (JSON-RPC goes to stdout; logs go to stderr). Open the store for each call and close it afterward to avoid locking the CLI. Tools: `forewarn_before`, `forewarn_lesson`, `forewarn_record`, `forewarn_audit`.
 
 ### `forewarn skill install --agent <name>`
 
@@ -91,7 +99,7 @@ Install `skills/forewarn/` in the agent's skill directory. It only explains when
 
 ### `forewarn demo`
 
-Run the included example repository (`scripts/make_fixture.py` creates it in a temporary directory with fixed commit times and authors) through ingest, before (including the baseline comparison), record, guard, and audit. No credentials are needed.
+Run the example repository (`src/forewarn/fixture.py` builds it with fixed commit times and authors, in a directory called `repo`) through ingest, before (including the baseline comparison), record, guard, check and audit. The fixture's fix commit ships the test that detects the bug: `check` is run with the old code put back (one test fails) and with the fix in place (all pass). No credentials are needed, and the demo starts from a fresh store so it always prints the same thing.
 
 ## 4. Store
 

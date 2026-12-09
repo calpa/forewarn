@@ -6,63 +6,78 @@
 
 改檔之前，沿著關係找回適用的教訓，以及驗證它的測試。
 
-## Use case
+## Try it in two minutes
 
-Teams often write hard-won warnings in `AGENTS.md` or `CLAUDE.md`: "do not round this twice", "never edit generated files", "this migration needs a regression test". As the list grows, a coding agent cannot reliably read all of it or identify which entries apply to the files it is about to edit.
+From a clone of this repository, with Python 3.10 or newer and git:
 
-Forewarn turns those explicit lessons into a small persistent graph. Before an edit, it answers:
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+forewarn demo
+```
 
-> I am about to change these files. Which lessons apply, why do they apply, and which regression test verifies each lesson?
+`forewarn demo` builds a small example repository and runs the whole loop on it: ingest, ask before an edit, record an incident, confirm a guard, **run the guard with the bug put back**, audit. The last part matters. With the old rounding put back the guard fails, and with the fix in place it passes:
 
-The important relationships are:
+```text
+tests/test_legacy.py::test_invoice_total_cents — failed: a unit price is rounded once, before it is multiplied
+2 of 2 guarding test(s) passed
+```
 
-- `Lesson -MENTIONS-> File` — direct evidence from an explicit lesson.
-- `Lesson -MENTIONS-> File <-TOUCHED- Commit -TOUCHED-> File` — indirect evidence through a fix commit.
-- `Lesson -MENTIONS-> File -CO_CHANGED-> File` — indirect evidence from repeated co-change history.
-- `Test -GUARDS-> Lesson` — candidate or confirmed regression protection.
-- `Incident -HIT-> Lesson` and `Incident -TOUCHED-> File` — incidents recorded after something went wrong.
+No clone is needed for the next three questions. They are answered by a store committed in this repository, built from Relate's own code (see below):
 
-This makes the warning explainable: every result includes the graph path that caused it.
+```bash
+# 1. A lesson reaches a file it never mentions, through a fix commit that changed both.
+forewarn before --store store/relate.rl --files relate/relate-executor/src/exec/match_chain.rs --baseline
 
-## How it uses Relate
+# 2. The same question with the two indirect relationships switched off.
+forewarn before --store store/relate.rl --files relate/relate-executor/src/exec/match_chain.rs --ablate fix_commit,co_changed
 
-- **Mode:** single file (`forewarn.rl` or `store/forewarn-demo.rl`)
-- **Why this mode:** the graph can travel with the repository, be committed for judges, be inspected directly with the Relate CLI, and be copied into a demo or CI job without running a server.
-- **What the graph models:** repositories, files, explicit lessons, tests, incidents, fix commits, file co-change edges, and guard relationships.
+# 3. An unrelated file: Forewarn stays silent.
+forewarn before --store store/relate.rl --files relate/relate-storage/src/codec/markdown.rs --baseline
+```
 
-Relate is not used as a passive key-value store. The core `before` query traverses the graph through direct mentions, fix commits, co-change edges, and guard relationships, then returns the evidence path with each lesson.
+Question 1 prints one lesson with the path that produced it; question 2 prints `No lesson is connected to these files.`; question 3 prints `No lesson is connected to these files. 1 weak connection below the evidence floor of 0.2 was not shown.`. [docs/judge-path.md](docs/judge-path.md) lists the three screens worth looking at first, and [docs/transcripts/](docs/transcripts) holds the full output of each command.
 
-## Setup and run
-
-Prerequisites:
-
-- Python 3.10 or newer
-- git
-
-Try it without cloning anything (needs [uv](https://docs.astral.sh/uv/); it installs Forewarn with its pinned `relate-db` wheel and takes a few seconds):
+With [uv](https://docs.astral.sh/uv/) installed, the demo alone also runs without a clone. The first run downloads and builds the package and its pinned `relate-db` wheel:
 
 ```bash
 uvx --from git+https://github.com/calpa/forewarn@main forewarn demo
 ```
 
-Or install from a clone in a virtual environment:
+## Use case
 
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
-forewarn demo
-```
+Teams write down what went wrong: "do not round this twice", "update the skill when the API changes", "this needs a regression test". The lesson that matters for the files an agent is about to edit often does not name those files. It names another file, and the two change together.
 
-The demo builds a deterministic temporary fixture repository and then runs:
+Forewarn turns those explicit lessons into a small persistent graph and answers one question before an edit:
 
-1. `ingest` — parse files, tests, lessons, fix commits, and co-change history
-2. `before` — show why a lesson applies to `api.py`
-3. `record` — record a deterministic incident
-4. `guard` — confirm a regression test
-5. `audit` — verify stale paths and unguarded lessons
+> I am about to change these files. Which lessons are connected to them, along which path, and which test guards each lesson?
 
-Expected highlight: plain text search finds **0** lessons for `api.py`, because the lesson only mentions `legacy.py`; graph traversal still warns about `api.py` because a fix commit and co-change history connect the two files.
+What connects to what:
+
+- `Lesson -MENTIONS-> File`: the lesson names the file.
+- `Commit -TOUCHED-> File`: a fix commit changed the file.
+- `File -CO_CHANGED-> File`: the two files changed together, with a count.
+- `Test -GUARDS-> Lesson`: a test recorded as a candidate or a confirmed guard of the lesson.
+- `Incident -HIT-> Lesson` and `Incident -TOUCHED-> File`: something went wrong, and it was recorded against a lesson and the files involved.
+
+Every answer carries the path that produced it, so a reader can check the reasoning instead of trusting a score.
+
+## How it uses Relate
+
+- **Mode:** single file. Each repository has one store, such as `forewarn.rl`; the demo and the two real examples are committed under `store/`.
+- **Why this mode:** the graph travels with the repository, can be committed and inspected, and needs no server. A command opens the store, runs its traversal in Cypher inside the `relate-db` engine, and closes it.
+- **What the graph models:** files (also those deleted since the last ingest), tests, explicit lessons, fix commits, co-change edges, guard relationships, and recorded incidents.
+
+The traversals are Cypher: a lesson that mentions the file; a lesson that mentions a file a fix commit touched together with the file; a lesson that mentions a file that repeatedly changed with the file; the tests guarding each lesson. Python then ranks the small candidate set:
+
+- A lesson that names the file has evidence **1.0**.
+- Through a fix commit: **0.6**, more when several fixes connect the two, discounted by how specific the connecting file is (a normalised inverse document frequency over the repository's fix commits, squared). A file that most fixes touch says nothing about any one of them.
+- Through co-change history: at most **0.3**, scaled by the pair's share of the connecting file's co-change.
+- Below **0.2** a connection is not shown unless the lesson names the file. The output says how many were left out.
+
+A guard's status never adds to the score: whether a test exists says nothing about whether the lesson applies to this file.
+
+**What a guard is.** A candidate guard is a test a lesson names. A confirmed guard is a person's or an agent's assertion that the test checks the lesson, recorded with `forewarn guard`; `forewarn check` then runs a lesson's guarding tests (plain `test_*` functions in Python) and reports which fail. Forewarn does not read Rust `#[test]` functions or tests that need fixtures, and linking a test is not proof that it enforces the lesson: [`cases/relate-plan-agent-plan.md`](cases/relate-plan-agent-plan.md) says why two real tests were *not* confirmed.
 
 ## Use it on your own repository
 
@@ -71,102 +86,105 @@ forewarn ingest --repo /path/to/repo
 forewarn before --repo /path/to/repo --files src/example.py --baseline
 ```
 
-Optional ingestion flags:
+`ingest` reads the files (tracked or new), the test files, the lessons in `AGENTS.md` and `CLAUDE.md`, and the recent history. `--lessons-from 'docs/agent-notes/**/*.md'` adds lesson documents, `--history 500` sets how many commits are read, `--no-history` skips them.
+
+After something went wrong, record it against a lesson and the files involved. `--lesson new` records a new lesson and connects it to those files, so the next `before` finds it:
 
 ```bash
-forewarn ingest --repo /path/to/repo --lessons-from 'docs/agent-notes/**/*.md' --history 500
-forewarn ingest --repo /path/to/repo --no-history
+forewarn record --repo /path/to/repo --lesson <lesson-id> \
+  --summary "invoice total drifted by one cent" --files api.py tests/test_invoice.py
 ```
 
-Record an incident after a real failure:
+Name the test that guards a lesson, run it, and audit what is missing:
 
 ```bash
-forewarn record --repo /path/to/repo \
-  --lesson <lesson-id> \
-  --summary "invoice total drifted by one cent" \
-  --files api.py
-```
-
-Confirm that a regression test guards a lesson:
-
-```bash
-forewarn guard --repo /path/to/repo \
-  --lesson <lesson-id> \
-  --test tests/test_legacy.py \
-  --by your-name
-```
-
-Audit the graph:
-
-```bash
+forewarn guard --repo /path/to/repo --lesson <lesson-id> --test tests/test_invoice.py --by your-name
+forewarn check --repo /path/to/repo --lesson <lesson-id>
 forewarn audit --repo /path/to/repo
 ```
 
-Compare graph evidence with text search or remove evidence types:
+`audit` lists lessons that name a file that no longer exists, confirmed guards whose test is gone, and lessons without a confirmed guard.
 
-```bash
-forewarn before --repo /path/to/repo --files api.py --baseline
-forewarn before --repo /path/to/repo --files api.py --ablate co_changed,fix_commit
-```
+`--baseline` adds what a text search for the file names alone finds. `--ablate fix_commit,co_changed` switches indirect evidence off, which is how the graphs below show what each relationship adds.
 
 ## Forewarn on itself
 
-Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards, so Forewarn can be asked about its own code:
+Each pitfall in this repository's own `AGENTS.md` ends with the test that guards it. `python scripts/build_self_store.py` indexes the repository into `store/forewarn-self.rl` and confirms those guards: 19 lessons, 17 with a confirmed guard. Asking about the module that ranks the evidence:
 
 ```bash
-forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/actions.py
+forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
 ```
-
-One lesson from that run (there are more; this one is direct, most of the others arrive through co-change):
 
 ```text
-  L-15b8e9935c. A `path::name` reference never falls back to the file. [direct] (strength=1.20 confidence=curated source=AGENTS.md:18-18)
-     matched files: src/forewarn/actions.py
-     direct: Lesson -MENTIONS(exact)-> src/forewarn/actions.py
-     guards:
-       - test_a_function_reference_never_falls_back_to_the_file (confirmed, named, exists): calpa/forewarn:tests/test_dogfood.py::test_a_function_reference_never_falls_back_to_the_file
-       - test_dogfood.py (candidate, mentioned, exists): calpa/forewarn:tests/test_dogfood.py
+Connected lessons: 5 of 15 (9 more not shown because of the limit; 1 below the evidence floor of 0.2)
+  L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
+     evidence: direct, 1.00 · curated · AGENTS.md:19-19
+     lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in
+     lesson:   `src/forewarn/query.py` ranks by evidence alone: whether a test exists says nothing about whether the lesson
+     lesson:   applies to this file. It used to add 0.2 for a confirmed guard before the floor was applied, and on
+     path:     src/forewarn/query.py <-MENTIONS(exact)- lesson
+     guards:   confirmed: test_a_confirmed_guard_does_not_lift_a_hub_lesson_over_the_floor (exists) | candidate: test_ranking.py
 ```
 
-Most of these lessons were learned while building Forewarn: a demo that reused its store showed an earlier run's guards, one lesson that named a test file listed every test in that file as its guard, and a `path::name` reference silently overwrote the real test node. `forewarn audit --repo . --store store/forewarn-self.rl` reports two lessons without a confirmed guard, both process notes rather than code.
+`forewarn audit --repo . --store store/forewarn-self.rl` reports two lessons without a confirmed guard, both process notes rather than code:
+
+```text
+  - [L-2f36fa06d5] Run .venv/bin/pytest -q after changing ingestion, querying, or CLI behavior. (AGENTS.md:5-5) — no recorded guard
+  - [L-bef778ce71] Run .venv/bin/python -m compileall -q src scripts and .venv/bin/forewarn demo -- (AGENTS.md:6-7) — no recorded guard
+```
+
+Most of these lessons were learned while building Forewarn, and each fix came with its test: a demo that reused its store showed an earlier run's guards; a lesson that named a test file listed every test in that file as its guard; a `path::name` reference overwrote the real test node; a bonus for confirmed guards lifted six irrelevant lessons over the noise floor.
 
 ## A real repository: Relate itself
 
-The committed `store/relate.rl` was built from `relatedb/relate` pinned at `e68503b8517a8210e3489eaad72ad7592a66df8e`:
+`store/relate.rl` was built from `relatedb/relate` at `e68503b8517a8210e3489eaad72ad7592a66df8e`: 5,390 files, 85 lessons from its `AGENTS.md`, 2,545 test nodes, 163 fix commits and 7,654 co-change edges, in 8.2 MiB.
 
-```bash
-git clone https://github.com/relatedb/relate /tmp/fw-devin-2/relate
-git -C /tmp/fw-devin-2/relate checkout e68503b8517a8210e3489eaad72ad7592a66df8e
-forewarn ingest --repo /tmp/fw-devin-2/relate --store store/relate.rl --history 400
-```
+Three hand-checked cases show a lesson reaching a file that a text search cannot connect it to, and one case shows Forewarn staying silent:
 
-Three hand-checked cases show graph evidence that text search misses:
+| Asked about | Found | Text search alone | Write-up |
+|---|---|---|---|
+| `relate/relate-executor/src/exec/match_chain.rs` | the `UNWIND` streaming lesson, through fix `cb76a0368` | 0 | [case](cases/relate-unwind-match-chain.md) |
+| `relate/relate-model/src/agent_plan.rs` | the bundled-skill lesson, through fix `4aeb10a2` | 0 | [case](cases/relate-plan-agent-plan.md) |
+| `relate/relate-model/src/plan_metrics_wire.rs` | the same lesson, through the same fix | 0 | [case](cases/relate-plan-metrics-wire.md) |
+| `relate/relate-storage/src/codec/markdown.rs` | nothing: the only path runs through a file 14 of the 163 fixes touch | 0 | [negative case](cases/relate-negative-cli-hub.md) |
 
-- [`relate/relate-executor/src/exec/match_chain.rs`](cases/relate-unwind-match-chain.md) — a multi-`MATCH` streaming fix connects the `UNWIND` memory-shape lesson to the executor pipeline.
-- [`relate/relate-model/src/agent_plan.rs`](cases/relate-plan-agent-plan.md) — a plan-document fix connects the Python bundled-skill lesson to the serializer of the public `relate.plan/v1` document.
-- [`relate/relate-model/src/plan_metrics_wire.rs`](cases/relate-plan-metrics-wire.md) — the same fix connects that lesson to the wire representation behind the document.
+Each write-up gives the command, its exact output, and what was checked by reading the commit. The three positives are two distinct lesson-and-fix chains, since two files share one fix; they are retrieval examples, not evidence that a regression was prevented.
 
-The honest limit is coverage, not a claim of completeness: Forewarn only finds lessons connected by explicit mentions, ingested fix commits, and co-change history. It does not understand Rust semantics, does not model individual Rust `#[test]` functions, and can still miss relevant warnings when a fix does not touch the lesson-mentioned file; [`cases/relate-negative-cli-hub.md`](cases/relate-negative-cli-hub.md) shows the opposite boundary, where specificity weighting correctly suppresses a hub-driven irrelevant CLI lesson.
+The committed store can be rebuilt: `store/relate-guards.json` holds the one confirmed guard and the reading behind it, and `python scripts/build_relate_store.py /path/to/a/clone` ingests the pinned commit and applies it. Ids derive from content, so a rebuild differs only in its `ingested_at` time. `exists` on a test or file means it was present when the store was built, not that it is there now.
 
 ## Does it warn before the fix?
 
-`forewarn replay` back-tests an earlier graph against later fix commits. On Relate at anchor `c96bdee8f` (2026-11-20), replaying the newest 100 later fixes reported:
+`forewarn replay` rebuilds the graph as it was at an earlier commit and asks it about the files of each later fix, one file at a time. On Relate, anchored at `2026-11-20`:
 
-> Replay anchor c96bdee8f (2026-11-20): 100 later fix commits; graph-only relevant 0, both relevant 8, graph false alarms 12, unwarned 77.
+```text
+Replay anchor c96bdee8f (2026-11-20): 100 later fix commits, 846 file changes in them, each asked about on its own.
+  the graph warned on 10 changes; a text search for the file name alone on 0; the graph only on 10.
+  indirect warnings: 10; useful (the lesson names another file the same fix changed): 8; false alarms: 2.
+  fixes with a useful warning: 4 of 100; changes with no warning: 469; files that did not exist at the anchor: 367.
+```
 
-Those numbers are deliberately not varnished: some “relevant” hits are only hub-file overlap, and some process lessons are falsely counted as irrelevant. [`cases/replay-relate.md`](cases/replay-relate.md) gives the exact command, output, checked rows, and limits.
+An indirect warning counts as useful when the lesson names another file the same fix changed (a path template such as `.changes/<PR-number>-<slug>.md` counts as naming every file it matches), so the fix itself confirms the connection. The anchor moves the answer:
+
+| Anchor | Changes warned | Indirect warnings | Useful | False alarms | No warning | New since the anchor |
+|---|---:|---:|---:|---:|---:|---:|
+| `2026-11-15` (`2f2956f6b`) | 2 | 2 | 0 | 2 | 465 | 379 |
+| `2026-11-20` (`c96bdee8f`) | 10 | 10 | 8 | 2 | 469 | 367 |
+| `2026-11-25` (`94ed30789`) | 29 | 29 | 8 | 21 | 479 | 338 |
+
+What this shows is precision on a small sample: 8 of 10 indirect warnings were on point at one anchor, 8 of 29 at another. What it does not show is recall (about 2% of the file changes whose file existed at the anchor got a warning) or prevention (nothing records whether an agent would have acted). The two false alarms at `2026-11-20` were read by hand and are described in [`cases/replay-relate.md`](cases/replay-relate.md), with an earlier, wrong way of measuring that could only ever report zero.
 
 ## Where the data lives
 
-A generated demo store is included at:
-
 ```text
-store/forewarn-demo.rl
+store/forewarn-demo.rl     the example repository, with one incident and one confirmed guard
+store/forewarn-self.rl     Forewarn's own repository
+store/relate.rl            Relate's own repository at the pinned commit
+store/relate-guards.json   the confirmed guard of store/relate.rl, with the reading behind it
 ```
 
-When you run `forewarn demo`, the same file is regenerated there by default. For a repository you index yourself, the default store is `<repo>/forewarn.rl`.
+`forewarn demo` regenerates its store from scratch on every run, so it always shows the same thing. For a repository you index yourself the default store is `<repo>/forewarn.rl`.
 
-Inspect the included store with Python:
+Inspect a store with the same pinned engine Forewarn uses:
 
 ```bash
 python - <<'PY'
@@ -178,48 +196,30 @@ conn.close()
 PY
 ```
 
-Or inspect it with the Relate CLI:
-
-```bash
-relate -d store/forewarn-demo.rl \
-  "MATCH (l:Lesson)-[r]->(x) RETURN l.title AS lesson, type(r) AS relationship, labels(x)[0] AS target"
-```
-
-Useful graph-inspection queries:
+The query the whole project comes down to: a test, the lesson it guards, the file the lesson names, the fix that changed that file together with another one, and that other file.
 
 ```cypher
-// Count nodes by label
-MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS n
-
-// Count relationships by type
-MATCH ()-[r]->() RETURN type(r) AS type, count(*) AS n
-
-// Show the main indirect evidence path
-MATCH (l:Lesson)-[:MENTIONS]->(g:File)<-[:TOUCHED]-(c:Commit)-[:TOUCHED]->(f:File)
-RETURN l.title AS lesson, g.path AS lesson_file, c.subject AS fix_commit, f.path AS target_file
+MATCH (t:Test)-[g:GUARDS {status: 'confirmed'}]->(l:Lesson)-[:MENTIONS]->(named:File)
+      <-[:TOUCHED]-(c:Commit {is_fix: true})-[:TOUCHED]->(f:File)
+RETURN t.name AS test, l.title AS lesson, named.path AS lesson_names,
+       c.subject AS fix_commit, f.path AS also_changed
+LIMIT 5
 ```
 
 ## MCP and agent integration
 
-Forewarn includes a small stdio MCP server:
+A stdio MCP server exposes the same graph to coding agents:
 
 ```bash
 forewarn mcp --store store/forewarn-demo.rl
 ```
 
-Tools exposed:
+- `forewarn_before`: the lessons connected to files about to change, with their paths.
+- `forewarn_lesson`: one lesson in full.
+- `forewarn_record`: record an incident against a lesson and files.
+- `forewarn_audit`: stale paths, missing guards.
 
-- `forewarn_before`
-- `forewarn_lesson`
-- `forewarn_record`
-- `forewarn_audit`
-
-The repository also includes `skills/forewarn/SKILL.md`, which teaches coding agents when to call Forewarn. Install it with:
-
-```bash
-forewarn skill install --agent claude
-# or: codex, copilot, devin
-```
+`skills/forewarn/SKILL.md` tells an agent when to ask and what to record afterwards. `forewarn skill install --agent claude` installs it (also `codex`, `copilot`, `devin`, `cursor` and others; `--dest` picks the directory).
 
 ## Development and verification
 
@@ -230,12 +230,17 @@ forewarn demo
 python scripts/build_self_store.py
 ```
 
-`tests/` covers lesson parsing, file mention resolution, graph ingestion, indirect evidence and its weighting, deterministic incident IDs, confirmed guards, re-ingest behavior, the MCP server, the demo's reproducibility, audit output, and the three Relate cases against the committed store. `tests/test_dogfood.py` is also what this repository's own lessons point at. Continuous integration runs the same steps on Ubuntu and macOS with Python 3.10 and 3.13.
+8 test files cover lesson parsing, file mention resolution, Git reading, graph ingestion, indirect evidence and its ranking, deterministic incident IDs, confirmed guards and `check`, re-ingest behavior, the MCP server, the demo's reproducibility, audit output, the replay back-test, and the three Relate cases against the committed store. `tests/test_dogfood.py`, `tests/test_ranking.py`, `tests/test_commands.py` and `tests/test_gitutil.py` are also what this repository's own lessons point at. Continuous integration runs pytest, the demo, a fresh self-ingest and a query against the committed self store on Ubuntu and macOS with Python 3.10 and 3.13.
 
 ## Current boundaries
 
-Forewarn deliberately ingests only explicit lessons written in `AGENTS.md`, `CLAUDE.md`, or files passed with `--lessons-from`. It does not execute commands found in those files, infer lessons from free-form prose, or treat fix commits as lessons; fix commits are evidence in the graph. Semantic extraction, cross-repository memory, and multi-machine sync are future work.
+- Lessons come only from what a team wrote down: `AGENTS.md`, `CLAUDE.md`, or files passed with `--lessons-from`. Forewarn does not infer lessons from prose, and a fix commit is evidence, never a lesson.
+- It knows files, not symbols: a lesson is connected to a file by its path or name, and to a test function by `path::name`. It does not read call graphs or Rust `#[test]` functions.
+- A connection is not a judgement. Forewarn reports what is connected and how strongly; whether a lesson applies is for the reader.
+- One repository, one store file, one writer at a time. Cross-repository memory and synchronising between machines are not built.
 
 ## Hackathon context
 
-Built for the **Relate by Neo4j Hackathon 2026**, whose theme is **Context, Connected**. Forewarn uses connected context to make coding agents safer: instead of guessing which warning applies, they can follow relationships among lessons, files, tests, incidents, and fixes.
+Forewarn is the entry for the **Relate by Neo4j Hackathon 2026** ("Context, Connected"), and the first working module of a larger idea called **KIZUNA**: a local-first knowledge graph for a team of agents and people, connecting opportunities, resources, tasks and dependencies, documents, runs and their outputs, bugs and fixes, and retrospectives. Forewarn is the part of that graph that is finished and tested: lessons, files, tests, incidents and fixes. The other modules are planned after the hackathon and are not in this repository.
+
+How it was built, which tools were used for what, and which third-party components it depends on are stated in [NOTICE](NOTICE) and in the hackathon submission notes in [docs/devpost-submission.md](docs/devpost-submission.md).

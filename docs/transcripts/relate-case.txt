@@ -6,7 +6,9 @@ Connected lessons: 1 of 1
      lesson:   **`UNWIND` never materializes into a consumer that can fold.** The dispatcher parks the generator for every
      lesson:   `WITH`/`RETURN` follower (`projection_follows`, the one predicate `UNWIND`, `LOAD CSV` and `CALL { … }` park
      lesson:   by) and the projection decides fold against collect from its own once-resolved bounds
-     path:     relate/relate-executor/src/exec/match_chain.rs <-TOUCHED- cb76a0368 (fix(executor): per-clause ClassSlots and direct TopKWindow streaming on multi-MATCH chains (#1365)) -TOUCHED-> relate/relate/tests/integration/order_by_top_k_bounds.rs <-MENTIONS- lesson
+     path:     relate/relate-executor/src/exec/match_chain.rs <-TOUCHED- cb76a0368 (fix(executor): per-clause ClassSlots and direct
+               TopKWindow streaming on multi-MATCH chains (#1365)) -TOUCHED->
+               relate/relate/tests/integration/order_by_top_k_bounds.rs <-MENTIONS- lesson
                1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
      also:     1 more evidence row(s), strongest first in the JSON output
      guards:   confirmed: order_by_top_k_bounds.rs (exists)

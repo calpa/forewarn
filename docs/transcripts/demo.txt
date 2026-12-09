@@ -4,28 +4,43 @@
    store=/tmp/fw-tr-demo.rl
 
 2. before editing api.py
-Baseline text search: 0 lesson(s)
-Connected lessons: 1
-  L-5e0f7a686f. Do not round invoice totals twice. [fix_commit] (strength=0.60 confidence=curated source=AGENTS.md:5-5)
-     matched files: api.py
-     fix evidence: Lesson -MENTIONS-> legacy.py <-TOUCHED- f508e45a7 (fix: keep invoice rounding in cents) -TOUCHED-> api.py
-       (1 fix commit(s) through a file that 1 of the fix commits in the window touch; specificity 1.0)
-     co-change evidence: Lesson -MENTIONS-> tests/test_legacy.py -CO_CHANGED(count=1, share=0.333)- api.py
-     co-change evidence: Lesson -MENTIONS-> legacy.py -CO_CHANGED(count=2, share=0.5)- api.py
-     guards:
-       - test_legacy.py (candidate, mentioned, exists): repo:tests/test_legacy.py
+   Text search alone: 0 lesson(s)
+   Connected lessons: 1 of 1
+     L-3f2bc1b302. Do not round invoice totals twice.
+        evidence: fix_commit, 0.60 · curated · AGENTS.md:5-5
+        lesson:   **Do not round invoice totals twice.** `legacy.py` keeps money in integer cents until the presentation
+        lesson:   boundary: each unit price is rounded to whole cents once, then multiplied by the quantity. Intermediate
+        lesson:   rounding used to drift by a cent when quantities were multiplied. Keep calculations in cents, and use
+        path:     api.py <-TOUCHED- 51ba03d4c (fix: keep invoice rounding in cents) -TOUCHED-> legacy.py <-MENTIONS- lesson
+                  1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
+        also:     3 more evidence row(s), strongest first in the JSON output
+        guards:   candidate: test_legacy.py
+   Guard status is an assertion by a person or an agent; `forewarn check` runs a lesson's guarding tests.
 
 3. record
-   incident=I-663a3b40bf lesson=L-5e0f7a686f
+   incident=I-9b1f69dca8 lesson=L-3f2bc1b302
 
 4. guard
-   repo:tests/test_legacy.py -> L-5e0f7a686f status=confirmed
+   repo:tests/test_legacy.py -> L-3f2bc1b302 status=confirmed
 
-5. audit
-Lessons audited: 1
-Stale paths:
-  none
-Lessons without confirmed guards:
-  none
+5. check: does the guard catch the bug? Put the old rounding back and run the tests
+   L-3f2bc1b302. Do not round invoice totals twice.
+     tests/test_legacy.py::test_format_invoice — passed
+     tests/test_legacy.py::test_invoice_total_cents — failed: a unit price is rounded once, before it is multiplied
+     1 of 2 guarding test(s) passed
+   with the fix in place:
+   L-3f2bc1b302. Do not round invoice totals twice.
+     tests/test_legacy.py::test_format_invoice — passed
+     tests/test_legacy.py::test_invoice_total_cents — passed
+     2 of 2 guarding test(s) passed
+
+6. audit
+   Lessons audited: 1
+   Stale paths:
+     none
+   Confirmed guards whose test no longer exists:
+     none
+   Lessons without a confirmed guard:
+     none
 
 Persistent Relate store: /tmp/fw-tr-demo.rl

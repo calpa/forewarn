@@ -1,7 +1,25 @@
-Forewarn is distributed under the MIT License.
+Forewarn
+Copyright (c) 2026 Calpa Liu
+Forewarn's own code, tests and documentation are distributed under the MIT License
+(see LICENSE).
 
-The file `store/relate.rl` and the case documents under `cases/` quote lesson
-text from `AGENTS.md` in the upstream `relatedb/relate` repository at commit
-e68503b8517a8210e3489eaad72ad7592a66df8e. Relate is licensed under the
-Apache License, Version 2.0. See https://github.com/relatedb/relate for the
-upstream project and license text.
+Third-party material and components
+-----------------------------------
+
+1. Lesson text quoted from Relate. The store `store/relate.rl`, the documents under
+   `cases/`, and the transcripts under `docs/transcripts/` contain lesson text taken from
+   `AGENTS.md` of the upstream repository `relatedb/relate`
+   (https://github.com/relatedb/relate) at commit
+   e68503b8517a8210e3489eaad72ad7592a66df8e, together with its file paths and commit
+   subjects. Relate is licensed under the Apache License, Version 2.0, by its
+   contributors. A copy of that license is included as `licenses/Apache-2.0.txt`.
+   The quoted material keeps its upstream license; it is not covered by Forewarn's MIT
+   license.
+
+2. `relate-db`. Forewarn depends on the Python package `relate-db` (the Relate engine,
+   Apache License, Version 2.0, https://github.com/relatedb/relate). It is installed as a
+   dependency and is not redistributed in this repository.
+
+3. Demo fixture. The example repository built by `forewarn demo` is synthetic: its dates
+   (January 2026), its author "Forewarn Demo <demo@example.com>" and its invoice code are
+   invented for the demo.

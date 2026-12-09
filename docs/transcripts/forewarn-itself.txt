@@ -1,41 +1,56 @@
 $ forewarn before --repo . --store store/forewarn-self.rl --files src/forewarn/query.py
-Connected lessons: 5
-  L-0c919c8920. A hub file must not carry a lesson. [direct] (strength=1.20 confidence=curated source=AGENTS.md:14-14)
-     matched files: src/forewarn/query.py
-     direct: Lesson -MENTIONS(exact)-> src/forewarn/query.py
-     guards:
-       - test_a_hub_file_does_not_carry_a_lesson (confirmed, named, exists): calpa/forewarn:tests/test_dogfood.py::test_a_hub_file_does_not_carry_a_lesson
-       - test_dogfood.py (candidate, mentioned, exists): calpa/forewarn:tests/test_dogfood.py
-  L-91797e1a79. File paths become node ids, so make them repository-relative first. [direct] (strength=1.20 confidence=curated source=AGENTS.md:15-15)
-     matched files: src/forewarn/query.py
-     direct: Lesson -MENTIONS(exact)-> src/forewarn/query.py
-     guards:
-       - test_user_paths_are_relative_to_the_repo_root (confirmed, named, exists): calpa/forewarn:tests/test_dogfood.py::test_user_paths_are_relative_to_the_repo_root
-       - test_dogfood.py (candidate, mentioned, exists): calpa/forewarn:tests/test_dogfood.py
-  L-79d583b3d7. A demo starts from a fresh store, in a fixed directory. [co_changed] (strength=0.20 confidence=curated source=AGENTS.md:13-13)
-     matched files: src/forewarn/query.py
-     co-change evidence: Lesson -MENTIONS-> src/forewarn/fixture.py -CO_CHANGED(count=1, share=0.062)- src/forewarn/query.py
-     guards:
-       - test_a_demo_starts_from_a_fresh_store (confirmed, named, exists): calpa/forewarn:tests/test_dogfood.py::test_a_demo_starts_from_a_fresh_store
-       - test_dogfood.py (candidate, mentioned, exists): calpa/forewarn:tests/test_dogfood.py
-  L-015d9eba10. Do not treat fix commits as lessons. [co_changed] (strength=0.20 confidence=curated source=AGENTS.md:11-11)
-     matched files: src/forewarn/query.py
-     co-change evidence: Lesson -MENTIONS-> src/forewarn/ingest.py -CO_CHANGED(count=1, share=0.042)- src/forewarn/query.py
-     co-change evidence: Lesson -MENTIONS-> AGENTS.md -CO_CHANGED(count=1, share=0.062)- src/forewarn/query.py
-     guards:
-       - test_a_fix_commit_is_evidence_not_a_lesson (confirmed, named, exists): calpa/forewarn:tests/test_dogfood.py::test_a_fix_commit_is_evidence_not_a_lesson
-       - test_dogfood.py (candidate, mentioned, exists): calpa/forewarn:tests/test_dogfood.py
-  L-a62015d46a. Preserve confirmed guards across re-ingest. [co_changed] (strength=0.20 confidence=curated source=AGENTS.md:12-12)
-     matched files: src/forewarn/query.py
-     co-change evidence: Lesson -MENTIONS-> tests/test_end_to_end.py -CO_CHANGED(count=1, share=0.062)- src/forewarn/query.py
-     co-change evidence: Lesson -MENTIONS-> src/forewarn/ingest.py -CO_CHANGED(count=1, share=0.042)- src/forewarn/query.py
-     guards:
-       - test_end_to_end.py (confirmed, mentioned, exists): calpa/forewarn:tests/test_end_to_end.py
+Connected lessons: 5 of 15 (9 more not shown because of the limit; 1 below the evidence floor of 0.2)
+  L-325b7f6216. A confirmed guard never lifts a lesson over the evidence floor.
+     evidence: direct, 1.00 · curated · AGENTS.md:19-19
+     lesson:   **A confirmed guard never lifts a lesson over the evidence floor.** `find_lessons` in
+     lesson:   `src/forewarn/query.py` ranks by evidence alone: whether a test exists says nothing about whether the lesson
+     lesson:   applies to this file. It used to add 0.2 for a confirmed guard before the floor was applied, and on
+     path:     src/forewarn/query.py <-MENTIONS(exact)- lesson
+     guards:   confirmed: test_a_confirmed_guard_does_not_lift_a_hub_lesson_over_the_floor (exists) | candidate: test_ranking.py
+  L-0c919c8920. A hub file must not carry a lesson.
+     evidence: direct, 1.00 · curated · AGENTS.md:14-14
+     lesson:   **A hub file must not carry a lesson.** In a repository where every fix also updates one spec, that file
+     lesson:   connects one lesson to hundreds of files. Fix-commit evidence in `src/forewarn/query.py` is weighted by a
+     lesson:   normalised inverse document frequency over the fix commits that touch the connecting file, co-change
+     path:     src/forewarn/query.py <-MENTIONS(exact)- lesson
+     also:     2 more evidence row(s), strongest first in the JSON output
+     guards:   confirmed: test_a_hub_file_does_not_carry_a_lesson (exists) | candidate: test_dogfood.py
+  L-91797e1a79. File paths become node ids, so make them repository-relative first.
+     evidence: direct, 1.00 · curated · AGENTS.md:15-15
+     lesson:   **File paths become node ids, so make them repository-relative first.** `normalize_input_path` in
+     lesson:   `src/forewarn/query.py` takes a relative path from the repository root and an absolute one only when it is
+     lesson:   inside the repository; a path from outside is never collapsed to a bare file name, which could match a
+     path:     src/forewarn/query.py <-MENTIONS(exact)- lesson
+     also:     2 more evidence row(s), strongest first in the JSON output
+     guards:   confirmed: test_user_paths_are_relative_to_the_repo_root (exists) | candidate: test_dogfood.py
+  L-15b8e9935c. A `path::name` reference never falls back to the file.
+     evidence: fix_commit, 0.60 · curated · AGENTS.md:18-18
+     lesson:   **A `path::name` reference never falls back to the file.** `resolve_test` in `src/forewarn/actions.py`
+     lesson:   returns the id of the one test function a reference names, or nothing; it used to create a second node whose
+     lesson:   path was the whole reference, which overwrote the real test's node on the next ingest.
+     path:     src/forewarn/query.py <-TOUCHED- 2fa35d4d1 (fix: a test file is one node, and a path::name reference resolves to one
+               test) -TOUCHED-> src/forewarn/actions.py <-MENTIONS- lesson
+               1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
+     also:     3 more evidence row(s), strongest first in the JSON output
+     guards:   confirmed: test_a_function_reference_never_falls_back_to_the_file (exists) | candidate: test_dogfood.py
+  L-79d583b3d7. A demo starts from a fresh store, in a fixed directory.
+     evidence: fix_commit, 0.60 · curated · AGENTS.md:13-13
+     lesson:   **A demo starts from a fresh store, in a fixed directory.** Re-ingest keeps confirmed guards and incidents
+     lesson:   on purpose, so a demo that reuses its store shows an earlier run's state; and a repository without a remote
+     lesson:   takes its id from its directory name, which is part of every lesson and incident id.
+     path:     src/forewarn/query.py <-TOUCHED- 2fa35d4d1 (fix: a test file is one node, and a path::name reference resolves to one
+               test) -TOUCHED-> src/forewarn/fixture.py <-MENTIONS- lesson
+               1 fix commit(s) through a file that 1 of the fix commits in the window touch (specificity 1.0)
+     also:     3 more evidence row(s), strongest first in the JSON output
+     guards:   confirmed: test_a_demo_starts_from_a_fresh_store (exists) | candidate: test_dogfood.py
+Guard status is an assertion by a person or an agent; `forewarn check` runs a lesson's guarding tests.
 
 $ forewarn audit --repo . --store store/forewarn-self.rl
-Lessons audited: 11
+Lessons audited: 19
 Stale paths:
   none
-Lessons without confirmed guards:
-  - [L-7672b051c5] Run .venv/bin/python -m compileall -q src scripts and .venv/bin/forewarn demo -- (AGENTS.md:6-7) — no recorded guard
-  - [L-93b35e778d] Run .venv/bin/pytest -q after changing ingestion, querying, or CLI behavior. (AGENTS.md:5-5) — no recorded guard
+Confirmed guards whose test no longer exists:
+  none
+Lessons without a confirmed guard:
+  - [L-2f36fa06d5] Run .venv/bin/pytest -q after changing ingestion, querying, or CLI behavior. (AGENTS.md:5-5) — no recorded guard
+  - [L-bef778ce71] Run .venv/bin/python -m compileall -q src scripts and .venv/bin/forewarn demo -- (AGENTS.md:6-7) — no recorded guard

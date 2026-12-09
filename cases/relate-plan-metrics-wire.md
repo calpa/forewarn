@@ -14,7 +14,7 @@ No clone of Relate is needed for this one: the committed store answers on its ow
 
 ```text
 Text search alone: 0 lesson(s)
-Connected lessons: 1 of 2 (1 more below the evidence floor of 0.2 not shown)
+Connected lessons: 1 of 2 (1 below the evidence floor of 0.2)
   L-9ba30b612e. The Python wheel bundles a library skill
      evidence: fix_commit, 0.45 · candidate · AGENTS.md:86-89
      lesson:   The Python wheel bundles a library skill
